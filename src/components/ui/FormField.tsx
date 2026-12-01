@@ -10,7 +10,7 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import { Check, ChevronDown, X } from 'lucide-react-native';
+import { Check, ChevronDown, Eye, EyeOff, X } from 'lucide-react-native';
 
 import { useNotifyInputFocused } from '@/components/KeyboardShell';
 import { Palette, Radii } from '@/constants/theme';
@@ -23,6 +23,8 @@ export interface FormFieldProps extends TextInputProps {
   hint?: string;
   required?: boolean;
   multiline?: boolean;
+  /** Shows an eye button to toggle visibility on `secureTextEntry` fields (default: true). */
+  passwordToggle?: boolean;
 }
 
 /** Standard labeled text input or multiline textarea with 12px radius. */
@@ -32,11 +34,42 @@ export function FormField({
   hint,
   required,
   multiline,
+  passwordToggle = true,
+  secureTextEntry,
   style,
   ...inputProps
 }: FormFieldProps) {
   const [focused, setFocused] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const notifyInputFocused = useNotifyInputFocused();
+  const showPasswordToggle = Boolean(secureTextEntry && !multiline && passwordToggle);
+
+  const textInput = (
+    <TextInput
+      multiline={multiline}
+      onBlur={(event) => {
+        setFocused(false);
+        inputProps.onBlur?.(event);
+      }}
+      onFocus={(event) => {
+        setFocused(true);
+        notifyInputFocused(event.target);
+        inputProps.onFocus?.(event);
+      }}
+      placeholderTextColor="#A5AFBA"
+      secureTextEntry={Boolean(secureTextEntry && !passwordVisible)}
+      style={[
+        showPasswordToggle ? styles.inputInner : styles.input,
+        multiline && styles.textarea,
+        !showPasswordToggle && focused && styles.inputFocused,
+        !showPasswordToggle && error ? styles.inputError : null,
+        !showPasswordToggle && inputProps.editable === false && styles.inputReadonly,
+        style,
+      ]}
+      textAlignVertical={multiline ? 'top' : 'center'}
+      {...inputProps}
+    />
+  );
 
   return (
     <View style={styles.field}>
@@ -44,29 +77,31 @@ export function FormField({
         {label}
         {required ? <Text style={styles.required}> *</Text> : null}
       </Text>
-      <TextInput
-        multiline={multiline}
-        onBlur={(event) => {
-          setFocused(false);
-          inputProps.onBlur?.(event);
-        }}
-        onFocus={(event) => {
-          setFocused(true);
-          notifyInputFocused(event.target);
-          inputProps.onFocus?.(event);
-        }}
-        placeholderTextColor="#A5AFBA"
-        style={[
-          styles.input,
-          multiline && styles.textarea,
-          focused && styles.inputFocused,
-          error ? styles.inputError : null,
-          inputProps.editable === false && styles.inputReadonly,
-          style,
-        ]}
-        textAlignVertical={multiline ? 'top' : 'center'}
-        {...inputProps}
-      />
+      {showPasswordToggle ? (
+        <View
+          style={[
+            styles.inputShell,
+            focused && styles.inputFocused,
+            error ? styles.inputError : null,
+            inputProps.editable === false && styles.inputReadonly,
+          ]}>
+          {textInput}
+          <Pressable
+            accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => setPasswordVisible((prev) => !prev)}
+            style={({ pressed }) => [styles.eyeButton, pressed && styles.eyePressed]}>
+            {passwordVisible ? (
+              <EyeOff color={Palette.muted} size={18} />
+            ) : (
+              <Eye color={Palette.muted} size={18} />
+            )}
+          </Pressable>
+        </View>
+      ) : (
+        textInput
+      )}
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       <FieldError>{error}</FieldError>
     </View>
@@ -237,6 +272,35 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     color: Palette.ink,
     fontSize: 14,
+  },
+  inputShell: {
+    minHeight: 48,
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: '#DFE5E9',
+    borderRadius: Radii.md,
+    backgroundColor: Palette.paper,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputInner: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 46,
+    paddingLeft: 14,
+    paddingRight: 4,
+    paddingVertical: 10,
+    color: Palette.ink,
+    fontSize: 14,
+  },
+  eyeButton: {
+    width: 42,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eyePressed: {
+    opacity: 0.65,
   },
   textarea: {
     minHeight: 92,
