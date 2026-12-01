@@ -1,0 +1,237 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { ArrowRight } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
+
+import { authApi, getApiErrorMessage, profileApi } from '@/api';
+import type { Role } from '@/api/types';
+import { roleHome, useAuth } from '@/auth/AuthProvider';
+import { AuthShell } from '@/components/AuthShell';
+import { DetailHeader } from '@/components/DetailHeader';
+import { useToast } from '@/components/ToastProvider';
+import {
+  Button,
+  ConfirmDialog,
+  DetailSkeleton,
+  ErrorState,
+  FormField,
+  ScreenLayout,
+} from '@/components/ui';
+import {
+  ROLE_PROFILE_FIELDS,
+  getProfileInitialValues,
+  type RoleProfileField,
+} from '@/constants/profileFields';
+import { Palette } from '@/constants/theme';
+
+function buildInitialValues(
+  role: Role,
+  userName: string,
+  existing?: Record<string, unknown> | null,
+): Record<string, string> {
+  const base = getProfileInitialValues(role, userName);
+  if (!existing) return base;
+  Object.keys(base).forEach((key) => {
+    const val = existing[key];
+    if (val !== undefined && val !== null) {
+      base[key] = String(val);
+    }
+  });
+  return base;
+}
+
+export default function OnboardingScreen() {
+  const { user, logout } = useAuth();
+  const { resubmit } = useLocalSearchParams<{ resubmit?: string }>();
+  const role: Role = user?.role ?? 'FARMER';
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+
+  const roleFields = useMemo(
+    () => (role === 'ADMIN' ? [] : (ROLE_PROFILE_FIELDS[role] ?? [])),
+    [role],
+  );
+
+  const onboardingQuery = useQuery({
+    queryKey: ['auth', 'onboarding'],
+    queryFn: authApi.onboarding,
+    enabled: Boolean(user),
+    retry: false,
+  });
+
+  const isRejected = onboardingQuery.data?.role_profile_status === 'REJECTED';
+  const isResubmitting = resubmit === '1' || isRejected;
+
+  const existingProfileQuery = useQuery({
+    queryKey: ['profile', role, 'onboarding-prefill'],
+    queryFn: () => profileApi.get(role),
+    enabled: Boolean(user && role !== 'ADMIN' && isResubmitting),
+    retry: false,
+  });
+
+  useEffect(() => {
+    const step = onboardingQuery.data?.next_step;
+    if (step === 'READY') {
+      router.replace(roleHome(role) as never);
+    } else if (step === 'WAIT_FOR_APPROVAL' && !isResubmitting) {
+      router.replace('/pending');
+    }
+  }, [isResubmitting, onboardingQuery.data?.next_step, role]);
+
+  if (!user) {
+    return <Redirect href="/(auth)/login" />;
+  }
+
+  if (onboardingQuery.isLoading || (isResubmitting && existingProfileQuery.isLoading)) {
+    return (
+      <ScreenLayout header={<DetailHeader title="Business Profile Setup" />}>
+        <DetailSkeleton />
+      </ScreenLayout>
+    );
+  }
+
+  if (onboardingQuery.error) {
+    return (
+      <ScreenLayout header={<DetailHeader title="Business Profile Setup" />}>
+        <ErrorState
+          message={getApiErrorMessage(onboardingQuery.error)}
+          onRetry={() => void onboardingQuery.refetch()}
+        />
+      </ScreenLayout>
+    );
+  }
+
+  const prefillSource =
+    existingProfileQuery.data ?? onboardingQuery.data?.role_profile ?? null;
+  const formKey = `${role}-${JSON.stringify(prefillSource ?? {})}`;
+
+  return (
+    <>
+      <OnboardingForm
+        initialValues={buildInitialValues(role, user.name, prefillSource)}
+        isResubmitting={isResubmitting}
+        key={formKey}
+        onRequestSignOut={() => setConfirmSignOut(true)}
+        role={role}
+        roleFields={roleFields}
+      />
+
+      <ConfirmDialog
+        cancelLabel="Stay"
+        confirmLabel="Sign out"
+        message="You will be returned to the sign-in screen and can finish your business profile later."
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={() => {
+          setConfirmSignOut(false);
+          void logout().then(() => router.replace('/(auth)/login'));
+        }}
+        title="Sign out of MoolTrace?"
+        tone="danger"
+        visible={confirmSignOut}
+      />
+    </>
+  );
+}
+
+function OnboardingForm({
+  role,
+  roleFields,
+  initialValues,
+  isResubmitting,
+  onRequestSignOut,
+}: {
+  role: Role;
+  roleFields: RoleProfileField[];
+  initialValues: Record<string, string>;
+  isResubmitting: boolean;
+  onRequestSignOut: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+  const [message, setMessage] = useState('');
+  const [working, setWorking] = useState(false);
+  const [profileValues, setProfileValues] =
+    useState<Record<string, string>>(initialValues);
+
+  const submitProfile = async () => {
+    setWorking(true);
+    setMessage('');
+    try {
+      const data: Record<string, string | number | null> = {};
+      roleFields.forEach(({ name, label, required }) => {
+        const value = profileValues[name]?.trim() ?? '';
+        if (required && !value) {
+          throw new Error(`${label} is required.`);
+        }
+        if (value) {
+          data[name] = value;
+        }
+      });
+      await profileApi.update(role, data);
+      await queryClient.invalidateQueries({ queryKey: ['auth', 'onboarding'] });
+      await queryClient.invalidateQueries({ queryKey: ['profile'] });
+      notify(
+        isResubmitting
+          ? 'Business profile updated and resubmitted for review.'
+          : 'Business profile submitted for review.',
+      );
+      router.replace('/pending');
+    } catch (error) {
+      setMessage(getApiErrorMessage(error));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <AuthShell
+      description="Provide your organization details. Operational features unlock after administrator verification."
+      eyebrow={isResubmitting ? 'Profile update' : 'Account setup'}
+      footer={
+        <Button onPress={onRequestSignOut} variant="quiet">
+          Sign out
+        </Button>
+      }
+      header={
+        isResubmitting ? (
+          <DetailHeader
+            onBack={() => router.replace('/pending')}
+            title="Edit Business Profile"
+          />
+        ) : undefined
+      }
+      stickyFooter={
+        <Button
+          fullWidth
+          iconRight={<ArrowRight color={Palette.white} size={16} />}
+          loading={working}
+          onPress={() => void submitProfile()}>
+          {working
+            ? 'Saving profile…'
+            : isResubmitting
+              ? 'Save & Resubmit'
+              : 'Submit for review'}
+        </Button>
+      }
+      title={
+        isResubmitting
+          ? 'Update your business profile'
+          : 'Complete your business profile'
+      }>
+      {message ? <ErrorState message={message} /> : null}
+
+      {roleFields.map(({ name, label, required, keyboardType, multiline }) => (
+        <FormField
+          key={name}
+          keyboardType={keyboardType}
+          label={label}
+          multiline={multiline}
+          onChangeText={(text) =>
+            setProfileValues((current) => ({ ...current, [name]: text }))
+          }
+          required={required}
+          value={profileValues[name] ?? ''}
+        />
+      ))}
+    </AuthShell>
+  );
+}

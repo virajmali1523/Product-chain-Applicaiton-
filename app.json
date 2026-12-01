@@ -1,14 +1,20 @@
 {
   "expo": {
     "name": "MoolTrace",
-    "slug": "MoolTrace",
+    "slug": "mooltrace",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mooltrace",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.mooltrace.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow MoolTrace to access your camera to scan product QR codes and capture field evidence.",
+        "NSPhotoLibraryUsageDescription": "Allow MoolTrace to access your photo library to upload herb batch photos and verification documents.",
+        "NSLocationWhenInUseUsageDescription": "Allow MoolTrace to record harvest coordinates when registering herb batches."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,10 +23,18 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "package": "com.mooltrace.app"
     },
     "web": {
-      "output": "server",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -32,7 +46,32 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow MoolTrace to access your camera to scan product QR codes and capture field evidence.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow MoolTrace to access your photos to attach field evidence and product images.",
+          "cameraPermission": "Allow MoolTrace to access your camera to capture field evidence photos.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow MoolTrace to record harvest coordinates when registering herb batches."
+        }
+      ],
+      "expo-document-picker",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

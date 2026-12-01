@@ -1,18 +1,108 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { AppKeyboardProvider } from '@/components/KeyboardShell';
+import { SlowNetworkBanner } from '@/components/SlowNetworkBanner';
+import { ToastProvider } from '@/components/ToastProvider';
+import { Palette } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
+    },
+  },
+});
+
+const MoolTraceNavTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: Palette.forest,
+    background: Palette.canvas,
+    card: Palette.paper,
+    text: Palette.ink,
+    border: Palette.border,
+    notification: Palette.sage,
+  },
+};
+
+function RootNavigator() {
+  const { ready, user } = useAuth();
+
+  useEffect(() => {
+    if (ready) {
+      void SplashScreen.hideAsync();
+    }
+  }, [ready]);
+
+  const isSignedIn = Boolean(user);
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="scan" />
+      <Stack.Screen name="verify/[reference]" />
+
+      <Stack.Protected guard={!isSignedIn}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={isSignedIn}>
+        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="pending" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="batch/[batchId]" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={user?.role === 'ADMIN'}>
+        <Stack.Screen name="admin" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={user?.role === 'FARMER'}>
+        <Stack.Screen name="(farmer)" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={user?.role === 'COLLECTOR'}>
+        <Stack.Screen name="(collector)" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={user?.role === 'LAB'}>
+        <Stack.Screen name="(lab)" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={user?.role === 'FACTORY'}>
+        <Stack.Screen name="(factory)" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <AppKeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider value={MoolTraceNavTheme}>
+            <AuthProvider>
+              <ToastProvider>
+                <StatusBar style="dark" />
+                <RootNavigator />
+                <SlowNetworkBanner />
+              </ToastProvider>
+            </AuthProvider>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </AppKeyboardProvider>
+    </SafeAreaProvider>
   );
 }

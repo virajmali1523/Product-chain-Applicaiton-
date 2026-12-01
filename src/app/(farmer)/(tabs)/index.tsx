@@ -1,0 +1,155 @@
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import {
+  ArrowRight,
+  Boxes,
+  CheckCircle2,
+  Clock3,
+  Leaf,
+  Plus,
+} from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { farmerApi, getApiErrorMessage } from '@/api';
+import { BatchCard } from '@/components/BatchCard';
+import { PortalHeader } from '@/components/PortalHeader';
+import {
+  Button,
+  Card,
+  DashboardSkeleton,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  ScreenLayout,
+  StatCard,
+  StatGrid,
+} from '@/components/ui';
+import { Palette } from '@/constants/theme';
+import { usePortalPermissionsPrompt } from '@/hooks/usePortalPermissionsPrompt';
+
+export default function FarmerDashboardScreen() {
+  usePortalPermissionsPrompt();
+
+  const countsQuery = useQuery({
+    queryKey: ['farmer', 'dashboard'],
+    queryFn: farmerApi.dashboard,
+  });
+  const batchesQuery = useQuery({
+    queryKey: ['farmer', 'batches', 'recent'],
+    queryFn: () => farmerApi.batches({ page: 1 }),
+  });
+
+  const retry = () => {
+    void countsQuery.refetch();
+    void batchesQuery.refetch();
+  };
+
+  const isLoading = countsQuery.isLoading || batchesQuery.isLoading;
+  const error = countsQuery.error ?? batchesQuery.error;
+  const counts = countsQuery.data;
+  const batches = batchesQuery.data?.results ?? [];
+
+  return (
+    <ScreenLayout
+      header={<PortalHeader portalTitle="Farmer Portal" />}
+      inTabs
+      onRefresh={retry}
+      refreshing={countsQuery.isRefetching || batchesQuery.isRefetching}>
+      <PageHeader
+        actions={
+          <Button
+            fullWidth
+            iconLeft={<Plus color={Palette.white} size={16} />}
+            onPress={() => router.push('/(farmer)/batches/new')}>
+            Register new batch
+          </Button>
+        }
+        description="Track harvest records and the latest custody status of your batches."
+        eyebrow="Farmer workspace"
+        title="Harvest overview"
+      />
+
+      {isLoading ? (
+        <DashboardSkeleton />
+      ) : error ? (
+        <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
+      ) : (
+        <>
+          <StatGrid>
+            <StatCard
+              icon={<Boxes color={Palette.forest} size={15} />}
+              label="Total registered"
+              value={counts?.total_batches ?? 0}
+            />
+            <StatCard
+              caption="Awaiting next step"
+              icon={<Clock3 color={Palette.forest} size={15} />}
+              label="Registered"
+              value={counts?.registered ?? 0}
+            />
+            <StatCard
+              icon={<CheckCircle2 color={Palette.forest} size={15} />}
+              label="Approved"
+              value={counts?.approved ?? 0}
+            />
+            <StatCard
+              icon={<Leaf color={Palette.forest} size={15} />}
+              label="Rejected"
+              value={counts?.rejected ?? 0}
+            />
+          </StatGrid>
+
+          <Card
+            actions={
+              <Pressable
+                onPress={() => router.push('/(farmer)/(tabs)/batches')}
+                style={styles.linkRow}>
+                <Text style={styles.linkText}>View all</Text>
+                <ArrowRight color="#2F7B50" size={14} />
+              </Pressable>
+            }
+            subtitle="Your latest registered harvest records"
+            title="Recent batches">
+            {batches.length === 0 ? (
+              <EmptyState
+                message="Batches you register will appear here."
+                title="No batches yet"
+              />
+            ) : (
+              <View style={styles.list}>
+                {batches.slice(0, 6).map((batch) => (
+                  <BatchCard
+                    batch={batch}
+                    key={batch.batch_id}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/(farmer)/batches/[batchId]',
+                        params: { batchId: batch.batch_id },
+                      })
+                    }
+                  />
+                ))}
+              </View>
+            )}
+          </Card>
+        </>
+      )}
+    </ScreenLayout>
+  );
+}
+
+const styles = StyleSheet.create({
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  linkText: {
+    color: '#2F7B50',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  list: {
+    gap: 12,
+  },
+});

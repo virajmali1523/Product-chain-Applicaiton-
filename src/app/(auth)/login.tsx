@@ -1,0 +1,167 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Link, router } from 'expo-router';
+import { ArrowRight, QrCode } from 'lucide-react-native';
+import { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { z } from 'zod';
+
+import { authApi, getApiErrorMessage } from '@/api';
+import type { Role } from '@/api/types';
+import { roleHome, useAuth } from '@/auth/AuthProvider';
+import { AuthShell } from '@/components/AuthShell';
+import { Button, ErrorState, FormField } from '@/components/ui';
+import { Palette } from '@/constants/theme';
+
+const loginSchema = z.object({
+  email: z.string().email('Enter a valid email address.'),
+  password: z.string().min(1, 'Enter your password.'),
+});
+
+type LoginValues = z.infer<typeof loginSchema>;
+
+function routeAfterLogin(
+  nextStep: Awaited<ReturnType<typeof authApi.onboarding>>['next_step'],
+  role: Role,
+) {
+  if (nextStep === 'CREATE_PROFILE') return '/onboarding';
+  if (nextStep === 'WAIT_FOR_APPROVAL') return '/pending';
+  return roleHome(role);
+}
+
+export default function LoginScreen() {
+  const { login, sessionError } = useAuth();
+  const [errorMessage, setErrorMessage] = useState('');
+  const [working, setWorking] = useState(false);
+
+  const form = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: '', password: '' },
+  });
+
+  const submit = async (values: LoginValues) => {
+    setWorking(true);
+    setErrorMessage('');
+    try {
+      const user = await login(values.email.trim(), values.password);
+      if (user.role === 'ADMIN') {
+        router.replace('/admin');
+        return;
+      }
+      const status = await authApi.onboarding();
+      router.replace(routeAfterLogin(status.next_step, user.role) as never);
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const displayError = errorMessage || sessionError || '';
+
+  return (
+    <AuthShell
+      description="Use your registered email and password to continue."
+      eyebrow="Welcome back"
+      footer={
+        <>
+          <Button
+            iconLeft={<QrCode color={Palette.forest} size={16} />}
+            onPress={() => router.push('/scan')}
+            variant="secondary">
+            Scan Product QR Code
+          </Button>
+          <View style={styles.footerLinks}>
+            <Text style={styles.footerText}>New to MoolTrace? </Text>
+            <Link asChild href="/(auth)/register">
+              <Pressable>
+                <Text style={styles.footerLink}>Create an account</Text>
+              </Pressable>
+            </Link>
+          </View>
+        </>
+      }
+      title="Sign in to your workspace">
+      {displayError ? <ErrorState message={displayError} /> : null}
+
+      <Controller
+        control={form.control}
+        name="email"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            autoCapitalize="none"
+            autoComplete="email"
+            error={form.formState.errors.email?.message}
+            keyboardType="email-address"
+            label="Email address"
+            onBlur={onBlur}
+            onChangeText={onChange}
+            placeholder="you@example.com"
+            value={value}
+          />
+        )}
+      />
+
+      <Controller
+        control={form.control}
+        name="password"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            autoCapitalize="none"
+            autoComplete="password"
+            error={form.formState.errors.password?.message}
+            label="Password"
+            onBlur={onBlur}
+            onChangeText={onChange}
+            placeholder="Enter your password"
+            secureTextEntry
+            value={value}
+          />
+        )}
+      />
+
+      <View style={styles.forgotRow}>
+        <Link asChild href="/(auth)/forgot-password">
+          <Pressable>
+            <Text style={styles.inlineLink}>Forgot password?</Text>
+          </Pressable>
+        </Link>
+      </View>
+
+      <Button
+        fullWidth
+        iconRight={<ArrowRight color={Palette.white} size={16} />}
+        loading={working}
+        onPress={() => void form.handleSubmit(submit)()}>
+        {working ? 'Signing in…' : 'Sign in'}
+      </Button>
+    </AuthShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  forgotRow: {
+    alignItems: 'flex-end',
+    marginTop: -4,
+  },
+  inlineLink: {
+    color: '#2F7B50',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  footerLinks: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 4,
+  },
+  footerText: {
+    color: Palette.muted,
+    fontSize: 13,
+  },
+  footerLink: {
+    color: Palette.forest,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+});
