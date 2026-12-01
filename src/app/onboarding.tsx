@@ -20,9 +20,15 @@ import {
 import {
   ROLE_PROFILE_FIELDS,
   getProfileInitialValues,
+  isPhoneField,
   type RoleProfileField,
 } from '@/constants/profileFields';
 import { Palette } from '@/constants/theme';
+import {
+  TEN_DIGIT_PHONE_REGEX,
+  normalizePrefillPhone,
+  sanitizePhoneInput,
+} from '@/utils/format';
 
 function buildInitialValues(
   role: Role,
@@ -34,7 +40,8 @@ function buildInitialValues(
   Object.keys(base).forEach((key) => {
     const val = existing[key];
     if (val !== undefined && val !== null) {
-      base[key] = String(val);
+      const raw = String(val);
+      base[key] = isPhoneField(key) ? normalizePrefillPhone(raw) : raw;
     }
   });
   return base;
@@ -151,21 +158,34 @@ function OnboardingForm({
   const [working, setWorking] = useState(false);
   const [profileValues, setProfileValues] =
     useState<Record<string, string>>(initialValues);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const submitProfile = async () => {
     setWorking(true);
     setMessage('');
+    setFieldErrors({});
     try {
       const data: Record<string, string | number | null> = {};
+      const nextErrors: Record<string, string> = {};
       roleFields.forEach(({ name, label, required }) => {
         const value = profileValues[name]?.trim() ?? '';
         if (required && !value) {
-          throw new Error(`${label} is required.`);
+          nextErrors[name] = `${label} is required.`;
+          return;
+        }
+        if (value && isPhoneField(name) && !TEN_DIGIT_PHONE_REGEX.test(value)) {
+          nextErrors[name] = `${label} must be exactly 10 digits.`;
+          return;
         }
         if (value) {
           data[name] = value;
         }
       });
+      if (Object.keys(nextErrors).length > 0) {
+        setFieldErrors(nextErrors);
+        const firstError = Object.values(nextErrors)[0];
+        throw new Error(firstError);
+      }
       await profileApi.update(role, data);
       await queryClient.invalidateQueries({ queryKey: ['auth', 'onboarding'] });
       await queryClient.invalidateQueries({ queryKey: ['profile'] });
@@ -219,19 +239,34 @@ function OnboardingForm({
       }>
       {message ? <ErrorState message={message} /> : null}
 
-      {roleFields.map(({ name, label, required, keyboardType, multiline }) => (
-        <FormField
-          key={name}
-          keyboardType={keyboardType}
-          label={label}
-          multiline={multiline}
-          onChangeText={(text) =>
-            setProfileValues((current) => ({ ...current, [name]: text }))
-          }
-          required={required}
-          value={profileValues[name] ?? ''}
-        />
-      ))}
+      {roleFields.map(
+        ({ name, label, required, keyboardType, multiline, maxLength, placeholder }) => (
+          <FormField
+            error={fieldErrors[name]}
+            key={name}
+            keyboardType={keyboardType}
+            label={label}
+            maxLength={maxLength}
+            multiline={multiline}
+            onChangeText={(text) => {
+              const nextValue = isPhoneField(name)
+                ? sanitizePhoneInput(text)
+                : text;
+              setProfileValues((current) => ({ ...current, [name]: nextValue }));
+              if (fieldErrors[name]) {
+                setFieldErrors((current) => {
+                  const copy = { ...current };
+                  delete copy[name];
+                  return copy;
+                });
+              }
+            }}
+            placeholder={placeholder}
+            required={required}
+            value={profileValues[name] ?? ''}
+          />
+        ),
+      )}
     </AuthShell>
   );
 }

@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     borderColor: '#D6E9DB',
-    backgroundColor: 'rgba(245, 251, 247, 0.92)',
+    backgroundColor: '#F5FBF7',
   },
   heroContent: {
     flexDirection: 'row',

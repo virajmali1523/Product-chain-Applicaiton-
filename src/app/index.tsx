@@ -1,13 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
 import { Redirect } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
 
-import { authApi } from '@/api';
+import { authApi, readWelcomeSeen } from '@/api';
 import { roleHome, useAuth } from '@/auth/AuthProvider';
-import { LoadingState, ScreenContainer } from '@/components/ui';
+import { BrandSplashView } from '@/components/BrandSplashView';
 
 export default function IndexScreen() {
   const { ready, user } = useAuth();
+  const [welcomeSeen, setWelcomeSeen] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void readWelcomeSeen().then((seen) => {
+      if (active) setWelcomeSeen(seen);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const onboardingQuery = useQuery({
     queryKey: ['auth', 'onboarding'],
@@ -16,18 +27,20 @@ export default function IndexScreen() {
     retry: false,
   });
 
-  if (!ready || (user && user.role !== 'ADMIN' && onboardingQuery.isLoading)) {
-    return (
-      <ScreenContainer scroll={false}>
-        <View style={styles.center}>
-          <LoadingState label="Restoring your MoolTrace session…" />
-        </View>
-      </ScreenContainer>
-    );
+  if (
+    !ready ||
+    (!user && welcomeSeen === null) ||
+    (user && user.role !== 'ADMIN' && onboardingQuery.isLoading)
+  ) {
+    return <BrandSplashView label="Restoring your MoolTrace session…" />;
   }
 
   if (!user) {
-    return <Redirect href="/(auth)/login" />;
+    return (
+      <Redirect
+        href={(welcomeSeen ? '/(auth)/login' : '/(auth)/welcome') as never}
+      />
+    );
   }
 
   if (user.role === 'ADMIN') {
@@ -44,11 +57,3 @@ export default function IndexScreen() {
 
   return <Redirect href={roleHome(user.role) as never} />;
 }
-
-const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

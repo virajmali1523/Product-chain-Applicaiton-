@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowRight,
   Beaker,
@@ -17,6 +17,7 @@ import { AuthShell } from '@/components/AuthShell';
 import { DetailHeader } from '@/components/DetailHeader';
 import { Button, ErrorState, FieldError, FormField } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
+import { TEN_DIGIT_PHONE_REGEX, sanitizePhoneInput } from '@/utils/format';
 
 const REGISTRATION_ROLES = [
   { role: 'FARMER', label: 'Farmer', detail: 'Cultivation & harvest', icon: Sprout },
@@ -29,7 +30,13 @@ const registrationSchema = z
   .object({
     name: z.string().trim().min(2, 'Enter your full name.'),
     email: z.string().email('Enter a valid email address.'),
-    phone_number: z.string().max(20, 'Use 20 characters or fewer.'),
+    phone_number: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || TEN_DIGIT_PHONE_REGEX.test(value),
+        'Mobile number must be exactly 10 digits.',
+      ),
     password: z.string().min(8, 'Use at least 8 characters.'),
     confirm_password: z.string().min(8, 'Confirm your password.'),
     role: z.enum(['FARMER', 'COLLECTOR', 'LAB', 'FACTORY']),
@@ -41,7 +48,20 @@ const registrationSchema = z
 
 type RegistrationValues = z.infer<typeof registrationSchema>;
 
+const VALID_ROLES = new Set<RegistrationValues['role']>([
+  'FARMER',
+  'COLLECTOR',
+  'LAB',
+  'FACTORY',
+]);
+
 export default function RegisterScreen() {
+  const { role: paramRole } = useLocalSearchParams<{ role?: string }>();
+  const initialRole: RegistrationValues['role'] =
+    paramRole && VALID_ROLES.has(paramRole as RegistrationValues['role'])
+      ? (paramRole as RegistrationValues['role'])
+      : 'FARMER';
+
   const [errorMessage, setErrorMessage] = useState('');
   const [working, setWorking] = useState(false);
 
@@ -53,7 +73,7 @@ export default function RegisterScreen() {
       phone_number: '',
       password: '',
       confirm_password: '',
-      role: 'FARMER',
+      role: initialRole,
     },
   });
 
@@ -153,9 +173,10 @@ export default function RegisterScreen() {
             error={form.formState.errors.phone_number?.message}
             keyboardType="phone-pad"
             label="Phone number (optional)"
+            maxLength={10}
             onBlur={onBlur}
-            onChangeText={onChange}
-            placeholder="+91 00000 00000"
+            onChangeText={(text) => onChange(sanitizePhoneInput(text))}
+            placeholder="10-digit mobile number"
             value={value}
           />
         )}

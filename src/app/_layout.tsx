@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { isRunningInExpoGo } from 'expo';
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
@@ -12,6 +14,12 @@ import { ToastProvider } from '@/components/ToastProvider';
 import { Palette } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
+if (!isRunningInExpoGo()) {
+  SplashScreen.setOptions({
+    duration: 350,
+    fade: true,
+  });
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -88,9 +96,13 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(Palette.paper);
+  }, []);
+
   return (
-    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <AppKeyboardProvider>
+    <AppKeyboardProvider>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider value={MoolTraceNavTheme}>
             <AuthProvider>
@@ -102,7 +114,7 @@ export default function RootLayout() {
             </AuthProvider>
           </ThemeProvider>
         </QueryClientProvider>
-      </AppKeyboardProvider>
-    </SafeAreaProvider>
+      </SafeAreaProvider>
+    </AppKeyboardProvider>
   );
 }

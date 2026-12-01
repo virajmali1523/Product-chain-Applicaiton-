@@ -101,10 +101,10 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: Palette.paper,
     borderRadius: Radii.xl,
     borderWidth: 1,
-    borderColor: Palette.glassBorder,
+    borderColor: Palette.border,
     padding: 24,
     alignItems: 'center',
     gap: 12,

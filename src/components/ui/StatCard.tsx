@@ -1,5 +1,6 @@
 import { Children, type ReactNode } from 'react';
 import {
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -88,18 +89,21 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    backgroundColor: Palette.paper,
     borderWidth: 1,
     borderColor: Palette.border,
     borderRadius: Radii.lg,
     paddingHorizontal: 12,
     paddingVertical: 12,
     justifyContent: 'flex-start',
-    shadowColor: Palette.forest,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 1,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: Palette.forest,
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.04,
+          shadowRadius: 10,
+        }
+      : null),
   },
   topRow: {
     flexDirection: 'row',

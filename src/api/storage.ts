@@ -4,8 +4,10 @@ import { Platform } from 'react-native';
 import type { Tokens } from './types';
 
 const TOKEN_STORAGE_KEY = 'mooltrace.tokens';
+const WELCOME_STORAGE_KEY = 'mooltrace.welcome_seen';
 
 let cachedTokens: Tokens | null | undefined;
+let cachedWelcomeSeen: boolean | undefined;
 
 function parseTokens(raw: string | null): Tokens | null {
   if (!raw) return null;
@@ -77,5 +79,43 @@ export async function clearTokens(): Promise<void> {
     await SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY);
   } catch {
     // Ignore missing entry errors during cleanup.
+  }
+}
+
+/** Check whether the user has already completed or skipped intro onboarding. */
+export async function readWelcomeSeen(): Promise<boolean> {
+  if (cachedWelcomeSeen !== undefined) return cachedWelcomeSeen;
+
+  let raw: string | null = null;
+  if (Platform.OS === 'web') {
+    raw =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem(WELCOME_STORAGE_KEY)
+        : null;
+  } else {
+    try {
+      raw = await SecureStore.getItemAsync(WELCOME_STORAGE_KEY);
+    } catch {
+      raw = null;
+    }
+  }
+
+  cachedWelcomeSeen = raw === '1';
+  return cachedWelcomeSeen;
+}
+
+/** Persist that intro onboarding has been completed or skipped. */
+export async function markWelcomeSeen(): Promise<void> {
+  cachedWelcomeSeen = true;
+  if (Platform.OS === 'web') {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(WELCOME_STORAGE_KEY, '1');
+    }
+    return;
+  }
+  try {
+    await SecureStore.setItemAsync(WELCOME_STORAGE_KEY, '1');
+  } catch {
+    // Ignore persistence failures on constrained storage.
   }
 }

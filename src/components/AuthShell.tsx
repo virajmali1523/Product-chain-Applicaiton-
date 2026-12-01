@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Beaker, ChevronRight, Factory, Leaf, Sprout } from 'lucide-react-native';
 
 import { ScreenLayout } from '@/components/ui';
@@ -139,11 +139,14 @@ const styles = StyleSheet.create({
     borderRadius: Radii.lg,
     padding: 20,
     gap: 6,
-    shadowColor: Palette.forest,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.05,
-    shadowRadius: 16,
-    elevation: 2,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: Palette.forest,
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.05,
+          shadowRadius: 16,
+        }
+      : null),
   },
   eyebrow: {
     color: Palette.sage,

@@ -14,5 +14,11 @@ export { labApi, type LabResultInput } from './lab';
 export { participantsApi } from './participants';
 export { productApi } from './products';
 export { profileApi, type ProfileData } from './profiles';
-export { clearTokens, readTokens, writeTokens } from './storage';
+export {
+  clearTokens,
+  markWelcomeSeen,
+  readTokens,
+  readWelcomeSeen,
+  writeTokens,
+} from './storage';
 export * from './types';

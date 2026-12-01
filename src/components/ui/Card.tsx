@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
 import { Palette, Radii } from '@/constants/theme';
 
@@ -48,15 +55,18 @@ const styles = StyleSheet.create({
     borderColor: Palette.border,
     borderRadius: Radii.lg,
     overflow: 'hidden',
-    shadowColor: Palette.forest,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.05,
-    shadowRadius: 16,
-    elevation: 2,
+    ...(Platform.OS === 'ios'
+      ? {
+          shadowColor: Palette.forest,
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.05,
+          shadowRadius: 16,
+        }
+      : null),
   },
   glassCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.86)',
-    borderColor: Palette.glassBorder,
+    backgroundColor: Palette.paper,
+    borderColor: Palette.sageBorder,
   },
   header: {
     flexDirection: 'row',

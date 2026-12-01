@@ -8,6 +8,13 @@ export interface RoleProfileField {
   required: boolean;
   keyboardType?: KeyboardTypeOptions;
   multiline?: boolean;
+  maxLength?: number;
+  placeholder?: string;
+}
+
+/** True when a profile field represents a 10-digit phone or contact number. */
+export function isPhoneField(fieldName: string): boolean {
+  return fieldName === 'phone_number' || fieldName === 'contact_number';
 }
 
 export const ROLE_PROFILE_FIELDS: Record<
@@ -21,6 +28,8 @@ export const ROLE_PROFILE_FIELDS: Record<
       label: 'Phone number',
       required: true,
       keyboardType: 'phone-pad',
+      maxLength: 10,
+      placeholder: '10-digit mobile number',
     },
     {
       name: 'address',
@@ -56,6 +65,8 @@ export const ROLE_PROFILE_FIELDS: Record<
       label: 'Phone number',
       required: true,
       keyboardType: 'phone-pad',
+      maxLength: 10,
+      placeholder: '10-digit mobile number',
     },
     {
       name: 'address',
@@ -82,6 +93,8 @@ export const ROLE_PROFILE_FIELDS: Record<
       label: 'Contact number',
       required: true,
       keyboardType: 'phone-pad',
+      maxLength: 10,
+      placeholder: '10-digit mobile number',
     },
   ],
   FACTORY: [
@@ -102,6 +115,8 @@ export const ROLE_PROFILE_FIELDS: Record<
       label: 'Contact number',
       required: true,
       keyboardType: 'phone-pad',
+      maxLength: 10,
+      placeholder: '10-digit mobile number',
     },
   ],
 };

@@ -26,12 +26,16 @@ import {
   ScreenLayout,
   StatusBadge,
 } from '@/components/ui';
-import { ROLE_PROFILE_FIELDS } from '@/constants/profileFields';
+import { ROLE_PROFILE_FIELDS, isPhoneField } from '@/constants/profileFields';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
-import { getInitials } from '@/utils/format';
+import {
+  TEN_DIGIT_PHONE_REGEX,
+  getInitials,
+  normalizePrefillPhone,
+  sanitizePhoneInput,
+} from '@/utils/format';
 
-const profileSchema = z.record(z.string(), z.string());
 type ProfileValues = Record<string, string>;
 
 const resetPasswordSchema = z
@@ -65,6 +69,33 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
     [role],
   );
 
+  const profileSchema = useMemo(
+    () =>
+      z.record(z.string(), z.string()).superRefine((values, ctx) => {
+        fields.forEach(({ name, label, required }) => {
+          const val = (values[name] ?? '').trim();
+          if (required && !val) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: `${label} is required.`,
+            });
+          } else if (
+            val &&
+            isPhoneField(name) &&
+            !TEN_DIGIT_PHONE_REGEX.test(val)
+          ) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: `${label} must be exactly 10 digits.`,
+            });
+          }
+        });
+      }),
+    [fields],
+  );
+
   const query = useQuery({
     queryKey: ['profile', user?.role],
     queryFn: () => profileApi.get(role),
@@ -81,7 +112,12 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
     const values: ProfileValues = {};
     fields.forEach(({ name }) => {
       const value = query.data[name];
-      values[name] = value == null ? '' : String(value);
+      if (value == null) {
+        values[name] = '';
+      } else {
+        const raw = String(value);
+        values[name] = isPhoneField(name) ? normalizePrefillPhone(raw) : raw;
+      }
     });
     form.reset(values);
   }, [fields, form, query.data]);
@@ -183,24 +219,35 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
               subtitle="Update the editable details for your verified organization."
               title="Business profile">
               <View style={styles.formStack}>
-                {fields.map(({ name, label, keyboardType, multiline }) => (
-                  <Controller
-                    control={form.control}
-                    key={name}
-                    name={name}
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <FormField
-                        error={form.formState.errors[name]?.message}
-                        keyboardType={keyboardType}
-                        label={label}
-                        multiline={multiline}
-                        onBlur={onBlur}
-                        onChangeText={onChange}
-                        value={value ?? ''}
-                      />
-                    )}
-                  />
-                ))}
+                {fields.map(
+                  ({ name, label, keyboardType, multiline, maxLength, placeholder, required }) => (
+                    <Controller
+                      control={form.control}
+                      key={name}
+                      name={name}
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <FormField
+                          error={form.formState.errors[name]?.message}
+                          keyboardType={keyboardType}
+                          label={label}
+                          maxLength={maxLength}
+                          multiline={multiline}
+                          onBlur={onBlur}
+                          onChangeText={(text) =>
+                            onChange(
+                              isPhoneField(name)
+                                ? sanitizePhoneInput(text)
+                                : text,
+                            )
+                          }
+                          placeholder={placeholder}
+                          required={required}
+                          value={value ?? ''}
+                        />
+                      )}
+                    />
+                  ),
+                )}
               </View>
             </Card>
 

@@ -79,6 +79,13 @@ export default function LoginScreen() {
               </Pressable>
             </Link>
           </View>
+          <View style={styles.footerLinks}>
+            <Link asChild href="/(auth)/welcome">
+              <Pressable>
+                <Text style={styles.tourLink}>View MoolTrace app tour</Text>
+              </Pressable>
+            </Link>
+          </View>
         </>
       }
       title="Sign in to your workspace">
@@ -163,5 +170,11 @@ const styles = StyleSheet.create({
     color: Palette.forest,
     fontSize: 13,
     fontWeight: '700',
+  },
+  tourLink: {
+    color: Palette.muted,
+    fontSize: 12,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
 });

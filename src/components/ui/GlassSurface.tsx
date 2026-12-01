@@ -46,6 +46,6 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.glassFill,
   },
   androidGlass: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: Palette.paper,
   },
 });

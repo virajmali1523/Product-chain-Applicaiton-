@@ -58,3 +58,19 @@ export function getInitials(name?: string | null): string {
     .toUpperCase();
   return initials || 'MT';
 }
+
+export const TEN_DIGIT_PHONE_REGEX = /^\d{10}$/;
+
+/** Strip non-digits and cap input at 10 digits for mobile/contact fields. */
+export function sanitizePhoneInput(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 10);
+}
+
+/** Normalize prefilled phone strings (e.g. "+919876543210") to 10 digits. */
+export function normalizePrefillPhone(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  if (digits.length > 10) {
+    return digits.slice(-10);
+  }
+  return digits;
+}
