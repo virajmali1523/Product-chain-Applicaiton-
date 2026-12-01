@@ -17,16 +17,17 @@ import { useToast } from '@/components/ToastProvider';
 import {
   Button,
   Card,
-  DetailSkeleton,
   EmptyState,
   ErrorState,
   KeyValueRow,
   PageHeader,
+  ProductDetailSkeleton,
   ScreenLayout,
   StatusBadge,
 } from '@/components/ui';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { downloadProtectedAsset } from '@/utils/download';
 import {
   formatDate,
@@ -45,6 +46,10 @@ export default function ProductDetailScreen() {
   const productsQuery = useQuery({
     queryKey: ['factory', 'products'],
     queryFn: factoryApi.products,
+  });
+
+  useFocusRefetch(() => {
+    void productsQuery.refetch();
   });
 
   const product = productsQuery.data?.results.find(
@@ -127,8 +132,8 @@ export default function ProductDetailScreen() {
       }
       onRefresh={() => void productsQuery.refetch()}
       refreshing={productsQuery.isRefetching}>
-      {productsQuery.isLoading ? (
-        <DetailSkeleton />
+      {productsQuery.isLoading || productsQuery.isFetching ? (
+        <ProductDetailSkeleton />
       ) : productsQuery.error ? (
         <ErrorState
           message={getApiErrorMessage(productsQuery.error)}

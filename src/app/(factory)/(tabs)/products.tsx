@@ -26,11 +26,11 @@ import { useToast } from '@/components/ToastProvider';
 import {
   Button,
   Card,
-  DashboardSkeleton,
   EmptyState,
   ErrorState,
   FormField,
   PageHeader,
+  ProductsCatalogSkeleton,
   ScreenLayout,
   SelectField,
   StatCard,
@@ -38,6 +38,7 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { formatDate, formatQuantity } from '@/utils/format';
 import { imageAssetToUpload } from '@/utils/media';
 
@@ -172,6 +173,8 @@ export default function FactoryProductsScreen() {
     void manufacturingQuery.refetch();
   };
 
+  useFocusRefetch(retryAll);
+
   const error = productQuery.error ?? manufacturingQuery.error;
   const allProducts = productQuery.data?.results ?? [];
 
@@ -195,8 +198,11 @@ export default function FactoryProductsScreen() {
         title="Products & QR codes"
       />
 
-      {productQuery.isLoading || manufacturingQuery.isLoading ? (
-        <DashboardSkeleton />
+      {productQuery.isLoading ||
+      manufacturingQuery.isLoading ||
+      productQuery.isFetching ||
+      manufacturingQuery.isFetching ? (
+        <ProductsCatalogSkeleton />
       ) : error ? (
         <ErrorState message={getApiErrorMessage(error)} onRetry={retryAll} />
       ) : (

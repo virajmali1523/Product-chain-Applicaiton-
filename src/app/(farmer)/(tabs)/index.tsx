@@ -25,6 +25,7 @@ import {
   StatGrid,
 } from '@/components/ui';
 import { Palette } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { usePortalPermissionsPrompt } from '@/hooks/usePortalPermissionsPrompt';
 
 export default function FarmerDashboardScreen() {
@@ -44,7 +45,13 @@ export default function FarmerDashboardScreen() {
     void batchesQuery.refetch();
   };
 
-  const isLoading = countsQuery.isLoading || batchesQuery.isLoading;
+  useFocusRefetch(retry);
+
+  const isLoading =
+    countsQuery.isLoading ||
+    batchesQuery.isLoading ||
+    countsQuery.isFetching ||
+    batchesQuery.isFetching;
   const error = countsQuery.error ?? batchesQuery.error;
   const counts = countsQuery.data;
   const batches = batchesQuery.data?.results ?? [];
@@ -70,7 +77,7 @@ export default function FarmerDashboardScreen() {
       />
 
       {isLoading ? (
-        <DashboardSkeleton />
+        <DashboardSkeleton cardVariant="batch" sectionCount={1} />
       ) : error ? (
         <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
       ) : (

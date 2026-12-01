@@ -20,15 +20,16 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  DashboardSkeleton,
   EmptyState,
   ErrorState,
   FormField,
+  FormWorkspaceSkeleton,
   PageHeader,
   ScreenLayout,
   StatusBadge,
 } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { formatQuantity } from '@/utils/format';
 
 interface ParameterPair {
@@ -197,6 +198,8 @@ export default function FactoryManufacturingScreen() {
     void recordsQuery.refetch();
   };
 
+  useFocusRefetch(retryAll);
+
   const error = batchesQuery.error ?? recordsQuery.error;
 
   const updateParam = (
@@ -222,8 +225,11 @@ export default function FactoryManufacturingScreen() {
           title="Manufacturing"
         />
 
-        {batchesQuery.isLoading || recordsQuery.isLoading ? (
-          <DashboardSkeleton />
+        {batchesQuery.isLoading ||
+        recordsQuery.isLoading ||
+        batchesQuery.isFetching ||
+        recordsQuery.isFetching ? (
+          <FormWorkspaceSkeleton recentVariant="batch" />
         ) : error ? (
           <ErrorState message={getApiErrorMessage(error)} onRetry={retryAll} />
         ) : (

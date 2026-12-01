@@ -10,16 +10,17 @@ import { DetailHeader } from '@/components/DetailHeader';
 import {
   Button,
   Card,
-  DetailSkeleton,
   EmptyState,
   ErrorState,
   KeyValueRow,
   PageHeader,
   ScreenLayout,
   StatusBadge,
+  VerificationSkeleton,
 } from '@/components/ui';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { formatDate } from '@/utils/format';
 
 export default function ProductVerificationScreen() {
@@ -32,6 +33,10 @@ export default function ProductVerificationScreen() {
     enabled: Boolean(decodedReference),
     retry: false,
   });
+
+  useFocusRefetch(() => {
+    void query.refetch();
+  }, Boolean(decodedReference));
 
   return (
     <ScreenLayout
@@ -71,8 +76,8 @@ export default function ProductVerificationScreen() {
           message="Scan a QR code or enter its product code to view the traceability record."
           title="Missing product code"
         />
-      ) : query.isLoading ? (
-        <DetailSkeleton />
+      ) : query.isLoading || query.isFetching ? (
+        <VerificationSkeleton />
       ) : query.error ? (
         <ErrorState
           message={getApiErrorMessage(query.error)}

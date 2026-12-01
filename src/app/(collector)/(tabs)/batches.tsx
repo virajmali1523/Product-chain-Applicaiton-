@@ -13,11 +13,16 @@ import {
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
 export default function CollectorBatchesScreen() {
   const query = useQuery({
     queryKey: ['collector', 'available'],
     queryFn: collectorApi.availableBatches,
+  });
+
+  useFocusRefetch(() => {
+    void query.refetch();
   });
 
   const batches = query.data?.results ?? [];
@@ -34,8 +39,8 @@ export default function CollectorBatchesScreen() {
         title="Available batches"
       />
 
-      {query.isLoading ? (
-        <ListSkeleton />
+      {query.isLoading || query.isFetching ? (
+        <ListSkeleton variant="batch" wrappedInCard />
       ) : query.error ? (
         <ErrorState
           message={getApiErrorMessage(query.error)}

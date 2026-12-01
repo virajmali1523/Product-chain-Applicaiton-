@@ -25,6 +25,7 @@ import {
   StatGrid,
 } from '@/components/ui';
 import { Palette } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { usePortalPermissionsPrompt } from '@/hooks/usePortalPermissionsPrompt';
 
 export default function CollectorDashboardScreen() {
@@ -54,11 +55,17 @@ export default function CollectorDashboardScreen() {
     void history.refetch();
   };
 
+  useFocusRefetch(retry);
+
   const isLoading =
     dashboard.isLoading ||
     incoming.isLoading ||
     available.isLoading ||
-    history.isLoading;
+    history.isLoading ||
+    dashboard.isFetching ||
+    incoming.isFetching ||
+    available.isFetching ||
+    history.isFetching;
   const error =
     dashboard.error ?? incoming.error ?? available.error ?? history.error;
 
@@ -92,7 +99,11 @@ export default function CollectorDashboardScreen() {
       />
 
       {isLoading ? (
-        <DashboardSkeleton />
+        <DashboardSkeleton
+          cardVariant="batch"
+          secondaryVariant="transfer"
+          sectionCount={2}
+        />
       ) : error ? (
         <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
       ) : (

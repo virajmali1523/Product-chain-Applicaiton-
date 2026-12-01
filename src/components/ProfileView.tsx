@@ -17,18 +17,19 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  DetailSkeleton,
   ErrorState,
   FormField,
   InlineSuccess,
   ModalSafeView,
   PageHeader,
+  ProfileSkeleton,
   ScreenLayout,
   StatusBadge,
 } from '@/components/ui';
 import { ROLE_PROFILE_FIELDS, isPhoneField } from '@/constants/profileFields';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import {
   TEN_DIGIT_PHONE_REGEX,
   getInitials,
@@ -101,6 +102,10 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
     queryFn: () => profileApi.get(role),
     enabled: Boolean(user && user.role !== 'ADMIN'),
   });
+
+  useFocusRefetch(() => {
+    void query.refetch();
+  }, Boolean(user && user.role !== 'ADMIN'));
 
   const form = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
@@ -181,8 +186,8 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
           title="Account profile"
         />
 
-        {query.isLoading ? (
-          <DetailSkeleton />
+        {query.isLoading || query.isFetching ? (
+          <ProfileSkeleton />
         ) : query.error ? (
           <ErrorState
             message={getApiErrorMessage(query.error)}

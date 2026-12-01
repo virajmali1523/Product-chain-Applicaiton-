@@ -17,12 +17,13 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  DetailSkeleton,
   ErrorState,
   InlineNotice,
+  PendingStatusSkeleton,
   StatusBadge,
 } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
 function extractRejectionReason(
   roleProfile?: Record<string, unknown> | null,
@@ -54,6 +55,10 @@ export default function PendingApprovalScreen() {
     enabled: Boolean(user),
     retry: false,
   });
+
+  useFocusRefetch(() => {
+    void statusQuery.refetch();
+  }, Boolean(user));
 
   if (!user) {
     return <Redirect href="/(auth)/login" />;
@@ -108,8 +113,8 @@ export default function PendingApprovalScreen() {
             ? 'Profile updates requested'
             : 'Your account is under review'
         }>
-        {statusQuery.isLoading ? (
-          <DetailSkeleton />
+        {statusQuery.isLoading || statusQuery.isFetching ? (
+          <PendingStatusSkeleton />
         ) : (
           <>
             {statusQuery.error ? (

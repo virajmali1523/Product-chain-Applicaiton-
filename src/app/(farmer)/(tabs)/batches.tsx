@@ -18,6 +18,7 @@ import {
   ScreenLayout,
 } from '@/components/ui';
 import { Palette } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
 export default function FarmerBatchesScreen() {
   const [searchInput, setSearchInput] = useState('');
@@ -31,6 +32,10 @@ export default function FarmerBatchesScreen() {
         search: appliedSearch || undefined,
         page,
       }),
+  });
+
+  useFocusRefetch(() => {
+    void query.refetch();
   });
 
   const applySearch = () => {
@@ -80,7 +85,7 @@ export default function FarmerBatchesScreen() {
             : 'Harvest records from your account'
         }
         title="Batch register">
-        {query.isLoading ? (
+        {query.isLoading || query.isFetching ? (
           <ListSkeleton />
         ) : query.error ? (
           <ErrorState

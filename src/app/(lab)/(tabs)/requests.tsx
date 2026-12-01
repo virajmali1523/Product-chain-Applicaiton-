@@ -15,6 +15,7 @@ import {
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
 export default function LabRequestsScreen() {
   const [searchInput, setSearchInput] = useState('');
@@ -28,6 +29,10 @@ export default function LabRequestsScreen() {
         page,
         search: appliedSearch || undefined,
       }),
+  });
+
+  useFocusRefetch(() => {
+    void query.refetch();
   });
 
   const applySearch = () => {
@@ -65,8 +70,8 @@ export default function LabRequestsScreen() {
       <Card
         subtitle={`${query.data?.count ?? 0} records`}
         title="Assigned requests">
-        {query.isLoading ? (
-          <ListSkeleton />
+        {query.isLoading || query.isFetching ? (
+          <ListSkeleton variant="lab" />
         ) : query.error ? (
           <ErrorState
             message={getApiErrorMessage(query.error)}

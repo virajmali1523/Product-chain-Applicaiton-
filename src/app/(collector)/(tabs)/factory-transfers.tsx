@@ -11,15 +11,16 @@ import { TransferCard } from '@/components/TransferCard';
 import {
   Button,
   Card,
-  DashboardSkeleton,
   EmptyState,
   ErrorState,
   FormField,
+  FormWorkspaceSkeleton,
   PageHeader,
   ScreenLayout,
   SelectField,
 } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { formatQuantity } from '@/utils/format';
 
 export default function CollectorFactoryTransferScreen() {
@@ -90,8 +91,15 @@ export default function CollectorFactoryTransferScreen() {
     void history.refetch();
   };
 
+  useFocusRefetch(retryAll);
+
   const isLoading =
-    batches.isLoading || factories.isLoading || history.isLoading;
+    batches.isLoading ||
+    factories.isLoading ||
+    history.isLoading ||
+    batches.isFetching ||
+    factories.isFetching ||
+    history.isFetching;
   const error = batches.error ?? factories.error ?? history.error;
 
   const batchOptions = availableBatches.map((b) => ({
@@ -123,7 +131,7 @@ export default function CollectorFactoryTransferScreen() {
       />
 
       {isLoading ? (
-        <DashboardSkeleton />
+        <FormWorkspaceSkeleton recentVariant="transfer" />
       ) : error ? (
         <ErrorState message={getApiErrorMessage(error)} onRetry={retryAll} />
       ) : (

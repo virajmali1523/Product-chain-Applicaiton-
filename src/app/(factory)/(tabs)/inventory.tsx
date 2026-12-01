@@ -13,11 +13,16 @@ import {
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
 export default function FactoryInventoryScreen() {
   const query = useQuery({
     queryKey: ['factory', 'inventory'],
     queryFn: factoryApi.availableBatches,
+  });
+
+  useFocusRefetch(() => {
+    void query.refetch();
   });
 
   const batches = query.data?.results ?? [];
@@ -34,8 +39,8 @@ export default function FactoryInventoryScreen() {
         title="Available herb batches"
       />
 
-      {query.isLoading ? (
-        <ListSkeleton />
+      {query.isLoading || query.isFetching ? (
+        <ListSkeleton variant="batch" wrappedInCard />
       ) : query.error ? (
         <ErrorState
           message={getApiErrorMessage(query.error)}

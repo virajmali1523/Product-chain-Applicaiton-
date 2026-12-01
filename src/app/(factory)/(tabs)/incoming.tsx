@@ -17,6 +17,7 @@ import {
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { formatQuantity } from '@/utils/format';
 
 export default function FactoryIncomingScreen() {
@@ -27,6 +28,10 @@ export default function FactoryIncomingScreen() {
   const incoming = useQuery({
     queryKey: ['factory', 'incoming'],
     queryFn: factoryApi.pendingTransfers,
+  });
+
+  useFocusRefetch(() => {
+    void incoming.refetch();
   });
 
   const mutation = useMutation({
@@ -57,8 +62,8 @@ export default function FactoryIncomingScreen() {
           <ErrorState message={getApiErrorMessage(mutation.error)} />
         ) : null}
 
-        {incoming.isLoading ? (
-          <ListSkeleton />
+        {incoming.isLoading || incoming.isFetching ? (
+          <ListSkeleton variant="transfer" wrappedInCard />
         ) : incoming.error ? (
           <ErrorState
             message={getApiErrorMessage(incoming.error)}

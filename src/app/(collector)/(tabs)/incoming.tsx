@@ -13,11 +13,16 @@ import {
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
 export default function CollectorIncomingScreen() {
   const query = useQuery({
     queryKey: ['collector', 'incoming'],
     queryFn: collectorApi.pendingTransfers,
+  });
+
+  useFocusRefetch(() => {
+    void query.refetch();
   });
 
   const events = query.data?.results ?? [];
@@ -34,8 +39,8 @@ export default function CollectorIncomingScreen() {
         title="Incoming transfers"
       />
 
-      {query.isLoading ? (
-        <ListSkeleton />
+      {query.isLoading || query.isFetching ? (
+        <ListSkeleton variant="transfer" wrappedInCard />
       ) : query.error ? (
         <ErrorState
           message={getApiErrorMessage(query.error)}

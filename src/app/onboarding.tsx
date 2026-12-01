@@ -12,9 +12,9 @@ import { useToast } from '@/components/ToastProvider';
 import {
   Button,
   ConfirmDialog,
-  DetailSkeleton,
   ErrorState,
   FormField,
+  OnboardingFormSkeleton,
   ScreenLayout,
 } from '@/components/ui';
 import {
@@ -88,10 +88,15 @@ export default function OnboardingScreen() {
     return <Redirect href="/(auth)/login" />;
   }
 
-  if (onboardingQuery.isLoading || (isResubmitting && existingProfileQuery.isLoading)) {
+  if (
+    onboardingQuery.isLoading ||
+    onboardingQuery.isFetching ||
+    (isResubmitting &&
+      (existingProfileQuery.isLoading || existingProfileQuery.isFetching))
+  ) {
     return (
       <ScreenLayout header={<DetailHeader title="Business Profile Setup" />}>
-        <DetailSkeleton />
+        <OnboardingFormSkeleton />
       </ScreenLayout>
     );
   }

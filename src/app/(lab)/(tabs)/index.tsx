@@ -23,6 +23,7 @@ import {
   StatGrid,
 } from '@/components/ui';
 import { Palette } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { usePortalPermissionsPrompt } from '@/hooks/usePortalPermissionsPrompt';
 
 export default function LabDashboardScreen() {
@@ -42,6 +43,13 @@ export default function LabDashboardScreen() {
     void requests.refetch();
   };
 
+  useFocusRefetch(retry);
+
+  const isLoading =
+    dashboard.isLoading ||
+    requests.isLoading ||
+    dashboard.isFetching ||
+    requests.isFetching;
   const error = dashboard.error ?? requests.error;
   const counts = dashboard.data;
   const tests = requests.data?.results ?? [];
@@ -58,8 +66,8 @@ export default function LabDashboardScreen() {
         title="Quality testing dashboard"
       />
 
-      {dashboard.isLoading || requests.isLoading ? (
-        <DashboardSkeleton />
+      {isLoading ? (
+        <DashboardSkeleton cardVariant="lab" sectionCount={1} />
       ) : error ? (
         <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
       ) : (

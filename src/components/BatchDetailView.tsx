@@ -35,24 +35,27 @@ import { DetailHeader } from '@/components/DetailHeader';
 import { AppKeyboardAwareScrollView } from '@/components/KeyboardShell';
 import { useToast } from '@/components/ToastProvider';
 import {
+  BatchDetailSkeleton,
   Button,
   Card,
-  DetailSkeleton,
   EmptyState,
   ErrorState,
   FormField,
+  InlineCardSkeleton,
+  InlineEvidenceSkeleton,
   InlineNotice,
   KeyValueRow,
-  LoadingState,
   ModalSafeView,
   PageHeader,
   ScreenLayout,
   SelectField,
+  SkeletonFormFields,
   StatusBadge,
   SwitchField,
 } from '@/components/ui';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { downloadProtectedAsset } from '@/utils/download';
 import { formatDate, formatQuantity } from '@/utils/format';
 import { documentAssetToUpload, imageAssetToUpload } from '@/utils/media';
@@ -153,8 +156,13 @@ export function BatchDetailView({
     if (labTestId) void labTestQuery.refetch();
   };
 
+  useFocusRefetch(refetchAll, Boolean(batchId));
+
   const isLoading =
-    historyQuery.isLoading || (mode === 'farmer' && farmerBatchQuery.isLoading);
+    historyQuery.isLoading ||
+    historyQuery.isFetching ||
+    (mode === 'farmer' &&
+      (farmerBatchQuery.isLoading || farmerBatchQuery.isFetching));
   const batch = farmerBatchQuery.data ?? historyQuery.data?.batch;
   const primaryError =
     mode === 'farmer' ? farmerBatchQuery.error : historyQuery.error;
@@ -162,7 +170,7 @@ export function BatchDetailView({
   if (isLoading) {
     return (
       <ScreenLayout header={<DetailHeader title="Batch Details" />}>
-        <DetailSkeleton />
+        <BatchDetailSkeleton />
       </ScreenLayout>
     );
   }
@@ -349,8 +357,8 @@ export function BatchDetailView({
               'Laboratory quality summary'
             }
             title="Laboratory test results">
-            {labTestQuery.isLoading ? (
-              <LoadingState label="Loading lab test details…" />
+            {labTestQuery.isLoading || labTestQuery.isFetching ? (
+              <InlineCardSkeleton rows={4} />
             ) : labTest ? (
               <View style={styles.labStack}>
                 <KeyValueRow label="Test type" value={labTest.test_type} />
@@ -470,8 +478,8 @@ export function BatchDetailView({
             }
             subtitle="Photos and documents attached to this batch"
             title="Field evidence">
-            {evidenceQuery.isLoading ? (
-              <LoadingState />
+            {evidenceQuery.isLoading || evidenceQuery.isFetching ? (
+              <InlineEvidenceSkeleton />
             ) : (evidenceQuery.data?.length ?? 0) === 0 ? (
               <EmptyState
                 message="Evidence will appear here once uploaded."
@@ -981,10 +989,8 @@ function BatchActionModal({
           bottomOffset={24}
           contentContainerStyle={styles.modalBody}
           style={styles.modalRoot}>
-          {participantsQuery.isLoading ? (
-            <LoadingState
-              label={`Loading approved ${roleName.toLowerCase()}s…`}
-            />
+          {participantsQuery.isLoading || participantsQuery.isFetching ? (
+            <SkeletonFormFields fields={3} hasSubmitButton />
           ) : participantsQuery.error ? (
             <ErrorState
               message={getApiErrorMessage(participantsQuery.error)}

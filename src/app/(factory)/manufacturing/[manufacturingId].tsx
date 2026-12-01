@@ -11,15 +11,16 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  DetailSkeleton,
   EmptyState,
   ErrorState,
   KeyValueRow,
+  ManufacturingDetailSkeleton,
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { formatDate, formatQuantity } from '@/utils/format';
 
 export default function ManufacturingDetailScreen() {
@@ -34,6 +35,10 @@ export default function ManufacturingDetailScreen() {
   const recordsQuery = useQuery({
     queryKey: ['factory', 'manufacturing'],
     queryFn: factoryApi.manufacturingRecords,
+  });
+
+  useFocusRefetch(() => {
+    void recordsQuery.refetch();
   });
 
   const record = recordsQuery.data?.results.find(
@@ -94,8 +99,8 @@ export default function ManufacturingDetailScreen() {
         }
         onRefresh={() => void recordsQuery.refetch()}
         refreshing={recordsQuery.isRefetching}>
-        {recordsQuery.isLoading ? (
-          <DetailSkeleton />
+        {recordsQuery.isLoading || recordsQuery.isFetching ? (
+          <ManufacturingDetailSkeleton />
         ) : recordsQuery.error ? (
           <ErrorState
             message={getApiErrorMessage(recordsQuery.error)}

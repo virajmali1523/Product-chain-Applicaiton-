@@ -21,13 +21,13 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  DetailSkeleton,
   EmptyState,
   ErrorState,
   FormField,
+  InlineCardSkeleton,
   InlineSuccess,
   KeyValueRow,
-  LoadingState,
+  LabTestDetailSkeleton,
   PageHeader,
   ScreenLayout,
   SelectField,
@@ -35,6 +35,7 @@ import {
 } from '@/components/ui';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { downloadProtectedAsset } from '@/utils/download';
 import { formatDate } from '@/utils/format';
 import { documentAssetToUpload } from '@/utils/media';
@@ -90,10 +91,15 @@ export default function LabTestDetailScreen() {
     enabled: Boolean(test?.batch_id),
   });
 
-  if (testQuery.isLoading) {
+  useFocusRefetch(() => {
+    void testQuery.refetch();
+    if (test?.batch_id) void batchHistory.refetch();
+  }, Boolean(decodedId));
+
+  if (testQuery.isLoading || testQuery.isFetching) {
     return (
       <ScreenLayout header={<DetailHeader title="Laboratory Test" />}>
-        <DetailSkeleton />
+        <LabTestDetailSkeleton />
       </ScreenLayout>
     );
   }
@@ -115,7 +121,7 @@ export default function LabTestDetailScreen() {
     <LabTestDetailContent
       batch={batchHistory.data?.batch}
       batchHistoryError={batchHistory.error}
-      batchHistoryLoading={batchHistory.isLoading}
+      batchHistoryLoading={batchHistory.isLoading || batchHistory.isFetching}
       key={`${test.test_id}-${test.status}-${test.measurements.length}-${test.test_result}`}
       onRefresh={() => {
         void testQuery.refetch();
@@ -319,7 +325,7 @@ function LabTestDetailContent({
           subtitle="Source harvest and origin details"
           title="Batch provenance">
           {batchHistoryLoading ? (
-            <LoadingState />
+            <InlineCardSkeleton rows={5} />
           ) : batchHistoryError ? (
             <ErrorState
               message={getApiErrorMessage(batchHistoryError)}

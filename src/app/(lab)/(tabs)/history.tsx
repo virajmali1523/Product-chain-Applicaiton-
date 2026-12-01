@@ -15,6 +15,7 @@ import {
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
 export default function LabHistoryScreen() {
   const [page, setPage] = useState(1);
@@ -22,6 +23,10 @@ export default function LabHistoryScreen() {
   const query = useQuery({
     queryKey: ['lab', 'history', page],
     queryFn: () => labApi.history({ page }),
+  });
+
+  useFocusRefetch(() => {
+    void query.refetch();
   });
 
   const tests = query.data?.results ?? [];
@@ -41,8 +46,8 @@ export default function LabHistoryScreen() {
       <Card
         subtitle={`${query.data?.count ?? 0} records`}
         title="Laboratory test history">
-        {query.isLoading ? (
-          <ListSkeleton />
+        {query.isLoading || query.isFetching ? (
+          <ListSkeleton variant="lab" />
         ) : query.error ? (
           <ErrorState
             message={getApiErrorMessage(query.error)}

@@ -11,16 +11,17 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  DetailSkeleton,
   EmptyState,
   ErrorState,
   FormField,
   KeyValueRow,
   PageHeader,
   ScreenLayout,
+  TransferDetailSkeleton,
 } from '@/components/ui';
 import { formatStatusLabel } from '@/constants/status';
 import { Palette } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { formatDate, formatQuantity } from '@/utils/format';
 
 export default function CollectorIncomingDetailScreen() {
@@ -35,6 +36,10 @@ export default function CollectorIncomingDetailScreen() {
   const pending = useQuery({
     queryKey: ['collector', 'incoming'],
     queryFn: collectorApi.pendingTransfers,
+  });
+
+  useFocusRefetch(() => {
+    void pending.refetch();
   });
 
   const event = pending.data?.results.find(
@@ -91,8 +96,8 @@ export default function CollectorIncomingDetailScreen() {
         }
         onRefresh={() => void pending.refetch()}
         refreshing={pending.isRefetching}>
-        {pending.isLoading ? (
-          <DetailSkeleton />
+        {pending.isLoading || pending.isFetching ? (
+          <TransferDetailSkeleton />
         ) : pending.error ? (
           <ErrorState
             message={getApiErrorMessage(pending.error)}

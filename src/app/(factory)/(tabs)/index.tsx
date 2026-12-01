@@ -28,6 +28,7 @@ import {
   StatGrid,
 } from '@/components/ui';
 import { Palette } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { usePortalPermissionsPrompt } from '@/hooks/usePortalPermissionsPrompt';
 import { formatQuantity } from '@/utils/format';
 
@@ -75,7 +76,9 @@ export default function FactoryDashboardScreen() {
     queries.forEach((q) => void q.refetch());
   };
 
-  const isLoading = queries.some((q) => q.isLoading);
+  useFocusRefetch(retry);
+
+  const isLoading = queries.some((q) => q.isLoading || q.isFetching);
   const error = queries.find((q) => q.error)?.error;
   const incomingEvents = incoming.data?.results ?? [];
   const manufacturingList = records.data?.results ?? [];
@@ -94,7 +97,11 @@ export default function FactoryDashboardScreen() {
         />
 
         {isLoading ? (
-          <DashboardSkeleton />
+          <DashboardSkeleton
+            cardVariant="transfer"
+            secondaryVariant="batch"
+            sectionCount={2}
+          />
         ) : error ? (
           <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
         ) : (
