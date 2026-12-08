@@ -10,6 +10,7 @@ export {
   KeyValueRow,
   LoadingState,
   PageHeader,
+  type EmptyStateVariant,
 } from './Feedback';
 export {
   FormField,

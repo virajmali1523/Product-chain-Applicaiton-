@@ -10,16 +10,40 @@ export const collectorApi = {
   dashboard: async () =>
     (await api.get<DashboardCounts>('/api/collectors/dashboard/')).data,
 
-  availableBatches: async () =>
-    (await api.get<ApiPage<HerbBatch>>('/api/collectors/available-batches/')).data,
+  availableBatches: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
+    (
+      await api.get<ApiPage<HerbBatch>>('/api/collectors/available-batches/', {
+        params,
+      })
+    ).data,
 
-  pendingTransfers: async () =>
-    (await api.get<ApiPage<TransferEvent>>('/api/collectors/transfer/pending/'))
-      .data,
+  pendingTransfers: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
+    (
+      await api.get<ApiPage<TransferEvent>>(
+        '/api/collectors/transfer/pending/',
+        { params },
+      )
+    ).data,
 
-  history: async () =>
-    (await api.get<ApiPage<TransferEvent>>('/api/collectors/transfer/history/'))
-      .data,
+  history: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
+    (
+      await api.get<ApiPage<TransferEvent>>(
+        '/api/collectors/transfer/history/',
+        { params },
+      )
+    ).data,
 
   initiate: async (input: {
     batch_id: string;

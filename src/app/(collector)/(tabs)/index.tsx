@@ -9,7 +9,7 @@ import {
 } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { collectorApi, getApiErrorMessage } from '@/api';
+import { collectorApi } from '@/api';
 import { BatchCard } from '@/components/BatchCard';
 import { PortalHeader } from '@/components/PortalHeader';
 import { TransferCard } from '@/components/TransferCard';
@@ -18,7 +18,6 @@ import {
   Card,
   DashboardSkeleton,
   EmptyState,
-  ErrorState,
   PageHeader,
   ScreenLayout,
   StatCard,
@@ -37,15 +36,15 @@ export default function CollectorDashboardScreen() {
   });
   const incoming = useQuery({
     queryKey: ['collector', 'incoming'],
-    queryFn: collectorApi.pendingTransfers,
+    queryFn: () => collectorApi.pendingTransfers(),
   });
   const available = useQuery({
     queryKey: ['collector', 'available'],
-    queryFn: collectorApi.availableBatches,
+    queryFn: () => collectorApi.availableBatches(),
   });
   const history = useQuery({
     queryKey: ['collector', 'history'],
-    queryFn: collectorApi.history,
+    queryFn: () => collectorApi.history(),
   });
 
   const retry = () => {
@@ -105,28 +104,48 @@ export default function CollectorDashboardScreen() {
           sectionCount={2}
         />
       ) : error ? (
-        <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
+        <Card
+          subtitle="Custody requests and batches held in your account"
+          title="Collector overview">
+          <EmptyState
+            action={
+              <Button onPress={retry} variant="secondary">
+                Refresh
+              </Button>
+            }
+            badge="No data found"
+            message="No collector records are available to display right now."
+            title="No collector data available"
+            variant="transfer"
+          />
+        </Card>
       ) : (
         <>
           <StatGrid>
             <StatCard
               icon={<Boxes color={Palette.forest} size={15} />}
               label="Available batches"
+              onPress={() => router.push('/(collector)/(tabs)/batches')}
               value={availableBatches.length}
             />
             <StatCard
               icon={<ClipboardCheck color={Palette.forest} size={15} />}
               label="Incoming requests"
+              onPress={() => router.push('/(collector)/(tabs)/incoming')}
               value={counts?.pending_transfers ?? 0}
             />
             <StatCard
               icon={<PackageCheck color={Palette.forest} size={15} />}
               label="Accepted receipts"
+              onPress={() => router.push('/(collector)/(tabs)/batches')}
               value={counts?.accepted_transfers ?? 0}
             />
             <StatCard
               icon={<Truck color={Palette.forest} size={15} />}
               label="Transfer events"
+              onPress={() =>
+                router.push('/(collector)/(tabs)/factory-transfers')
+              }
               value={history.data?.count ?? 0}
             />
           </StatGrid>
@@ -144,8 +163,17 @@ export default function CollectorDashboardScreen() {
             title="Pending incoming transfers">
             {pendingEvents.length === 0 ? (
               <EmptyState
+                action={
+                  <Button
+                    onPress={() => router.push('/(collector)/(tabs)/incoming')}
+                    variant="secondary">
+                    View incoming queue
+                  </Button>
+                }
+                badge="Queue clear"
                 message="Incoming custody transfer requests will appear here once initiated."
                 title="No pending transfers"
+                variant="transfer"
               />
             ) : (
               <View style={styles.list}>
@@ -185,8 +213,17 @@ export default function CollectorDashboardScreen() {
             title="Available inventory">
             {availableBatches.length === 0 ? (
               <EmptyState
-                message="Inventory appears after you accept an incoming transfer."
+                action={
+                  <Button
+                    onPress={() => router.push('/(collector)/(tabs)/batches')}
+                    variant="secondary">
+                    Open inventory
+                  </Button>
+                }
+                badge="No inventory"
+                message="Batches appear in your inventory after you accept an incoming transfer."
                 title="No available batches"
+                variant="batch"
               />
             ) : (
               <View style={styles.list}>

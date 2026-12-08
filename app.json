@@ -13,7 +13,9 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Allow MoolTrace to access your camera to scan product QR codes and capture field evidence.",
         "NSPhotoLibraryUsageDescription": "Allow MoolTrace to access your photo library to upload herb batch photos and verification documents.",
-        "NSLocationWhenInUseUsageDescription": "Allow MoolTrace to record harvest coordinates when registering herb batches."
+        "NSLocationWhenInUseUsageDescription": "Allow MoolTrace to record harvest coordinates when registering herb batches.",
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true
       }
     },
     "android": {
@@ -29,7 +31,8 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION"
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS"
       ],
       "package": "com.mooltrace.app",
       "backgroundColor": "#FFFFFF"
@@ -73,7 +76,10 @@
         }
       ],
       "expo-document-picker",
-      "expo-sharing"
+      "expo-notifications",
+      "expo-sharing",
+      "expo-video",
+      "react-native-blob-util"
     ],
     "experiments": {
       "typedRoutes": true,

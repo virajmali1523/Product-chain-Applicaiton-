@@ -3,7 +3,6 @@ import * as DocumentPicker from 'expo-document-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowRight,
-  Download,
   FileCheck2,
   Plus,
   ShieldCheck,
@@ -16,6 +15,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { farmerApi, getApiErrorMessage, labApi } from '@/api';
 import type { LabMeasurement, LabTest, NativeUploadFile } from '@/api/types';
 import { DetailHeader } from '@/components/DetailHeader';
+import { FileActionPair, useFileActions } from '@/components/FileAttachmentRow';
 import { useToast } from '@/components/ToastProvider';
 import {
   Button,
@@ -36,7 +36,6 @@ import {
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
 import { useFocusRefetch } from '@/hooks/useFocusRefetch';
-import { downloadProtectedAsset } from '@/utils/download';
 import { formatDate } from '@/utils/format';
 import { documentAssetToUpload } from '@/utils/media';
 
@@ -107,11 +106,20 @@ export default function LabTestDetailScreen() {
   if (testQuery.error || !test) {
     return (
       <ScreenLayout header={<DetailHeader title="Laboratory Test" />}>
-        <ErrorState
-          message={getApiErrorMessage(
-            testQuery.error ?? new Error('Test was not found.'),
-          )}
-          onRetry={() => void testQuery.refetch()}
+        <EmptyState
+          action={
+            <Button
+              onPress={() =>
+                testQuery.error ? void testQuery.refetch() : router.back()
+              }
+              variant="secondary">
+              {testQuery.error ? 'Refresh' : 'Go back'}
+            </Button>
+          }
+          badge="No data found"
+          message="This test assignment could not be found or is no longer available."
+          title="Laboratory test not found"
+          variant="notFound"
         />
       </ScreenLayout>
     );
@@ -164,14 +172,31 @@ function LabTestDetailContent({
   const [certificateFile, setCertificateFile] = useState<
     NativeUploadFile | File | undefined
   >();
-  const [downloadingCert, setDownloadingCert] = useState(false);
   const [message, setMessage] = useState('');
+  const {
+    isViewing,
+    isDownloading,
+    viewFile,
+    downloadFile,
+    previewModal,
+  } = useFileActions((errMsg) => setMessage(errMsg));
   const [pendingDecision, setPendingDecision] = useState<
     'approve' | 'reject' | null
   >(null);
 
   const saveResult = useMutation({
     mutationFn: () => {
+      const hasIncompleteRow = measurements.some((item) => {
+        const hasAnalyte = Boolean(item.analyte.trim());
+        const hasResult = Boolean(item.result_value.trim());
+        return (hasAnalyte || hasResult) && !(hasAnalyte && hasResult);
+      });
+      if (hasIncompleteRow) {
+        throw new Error(
+          'Complete both Analyte and Result for each measurement row, or remove incomplete rows.',
+        );
+      }
+
       const cleanMeasurements: LabMeasurement[] = measurements
         .filter((item) => item.analyte.trim() && item.result_value.trim())
         .map((item) => ({
@@ -207,10 +232,14 @@ function LabTestDetailContent({
   });
 
   const decision = useMutation({
-    mutationFn: async (accepted: boolean) =>
-      accepted
-        ? labApi.approve(test.test_id, remarks)
-        : labApi.reject(test.test_id, remarks),
+    mutationFn: async (accepted: boolean) => {
+      if (!accepted && !remarks.trim()) {
+        throw new Error('Enter rejection remarks before rejecting this batch.');
+      }
+      return accepted
+        ? labApi.approve(test.test_id, remarks.trim())
+        : labApi.reject(test.test_id, remarks.trim());
+    },
     onSuccess: async (_res, accepted) => {
       await queryClient.invalidateQueries({ queryKey: ['lab'] });
       notify(
@@ -234,20 +263,13 @@ function LabTestDetailContent({
     setCertificateName(asset.name);
   };
 
-  const downloadCertificate = async () => {
-    setDownloadingCert(true);
-    setMessage('');
-    try {
-      await downloadProtectedAsset(
-        `/api/private/lab-tests/${encodeURIComponent(test.test_id)}/certificate/`,
-        `lab-certificate-${test.test_id}.pdf`,
-        'application/pdf',
-      );
-    } catch (error) {
-      setMessage(getApiErrorMessage(error));
-    } finally {
-      setDownloadingCert(false);
-    }
+  const certTarget = {
+    key: `lab-cert-${test.test_id}`,
+    urlOrPath:
+      test.certificate_url?.trim() ||
+      `/api/private/lab-tests/${encodeURIComponent(test.test_id)}/certificate/`,
+    filename: `lab-certificate-${test.test_id}.pdf`,
+    mimeType: 'application/pdf',
   };
 
   const updateRow = <K extends keyof MeasurementDraft>(
@@ -287,7 +309,17 @@ function LabTestDetailContent({
                 <Button
                   disabled={decision.isPending}
                   iconLeft={<X color={Palette.red} size={15} />}
-                  onPress={() => setPendingDecision('reject')}
+                  onPress={() => {
+                    if (!remarks.trim()) {
+                      setMessage(
+                        'Enter rejection remarks in Lab remarks before rejecting this batch.',
+                      );
+                      notify('Rejection remarks are required.', 'error');
+                      return;
+                    }
+                    setMessage('');
+                    setPendingDecision('reject');
+                  }}
                   style={styles.rejectBtn}
                   variant="danger">
                   Reject batch
@@ -326,12 +358,20 @@ function LabTestDetailContent({
           title="Batch provenance">
           {batchHistoryLoading ? (
             <InlineCardSkeleton rows={5} />
-          ) : batchHistoryError ? (
-            <ErrorState
-              message={getApiErrorMessage(batchHistoryError)}
-              onRetry={onRetryHistory}
+          ) : batchHistoryError || !batch ? (
+            <EmptyState
+              action={
+                <Button onPress={onRetryHistory} variant="secondary">
+                  Refresh
+                </Button>
+              }
+              badge="No data found"
+              compact
+              message="Provenance details are not available right now."
+              title="Batch provenance unavailable"
+              variant="batch"
             />
-          ) : batch ? (
+          ) : (
             <>
               <KeyValueRow label="Batch identifier" value={batch.batch_id} />
               <KeyValueRow label="Herb" value={batch.herb_name} />
@@ -355,18 +395,6 @@ function LabTestDetailContent({
                 value={formatStatusLabel(batch.status)}
               />
             </>
-          ) : (
-            <>
-              <KeyValueRow
-                label="Batch identifier"
-                value={test.batch_id ?? String(test.batch)}
-              />
-              <KeyValueRow
-                isLast
-                label="Herb"
-                value={test.herb_name ?? '—'}
-              />
-            </>
           )}
         </Card>
 
@@ -375,8 +403,11 @@ function LabTestDetailContent({
           title="Recorded lab parameters">
           {test.measurements.length === 0 ? (
             <EmptyState
+              badge="No parameters"
+              compact
               message="Add validated parameters in the test result form below."
               title="No parameters recorded"
+              variant="lab"
             />
           ) : (
             <View style={styles.measurementList}>
@@ -404,16 +435,20 @@ function LabTestDetailContent({
           title="Test result">
           <View style={styles.formStack}>
             {test.certificate_available ? (
-              <Button
-                fullWidth
-                iconLeft={<Download color={Palette.ink} size={15} />}
-                loading={downloadingCert}
-                onPress={() => void downloadCertificate()}
-                variant="secondary">
-                {downloadingCert
-                  ? 'Downloading…'
-                  : 'Download / Share certificate'}
-              </Button>
+              <FileActionPair
+                downloadLabel="Download"
+                downloading={isDownloading(certTarget.key)}
+                onDownload={() => {
+                  setMessage('');
+                  void downloadFile(certTarget);
+                }}
+                onView={() => {
+                  setMessage('');
+                  void viewFile(certTarget);
+                }}
+                viewLabel="View"
+                viewing={isViewing(certTarget.key)}
+              />
             ) : null}
 
             {canProcess ? (
@@ -606,6 +641,8 @@ function LabTestDetailContent({
         tone={pendingDecision === 'approve' ? 'primary' : 'danger'}
         visible={pendingDecision !== null}
       />
+
+      {previewModal}
     </>
   );
 }

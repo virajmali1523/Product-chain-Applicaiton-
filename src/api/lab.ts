@@ -26,7 +26,11 @@ export const labApi = {
     page?: number;
   }) => (await api.get<ApiPage<LabTest>>('/api/labs/requests/', { params })).data,
 
-  history: async (params?: { page?: number }) =>
+  history: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
     (await api.get<ApiPage<LabTest>>('/api/labs/test-history/', { params })).data,
 
   submitBatch: async (input: {

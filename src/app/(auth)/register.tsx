@@ -33,10 +33,7 @@ const registrationSchema = z
     phone_number: z
       .string()
       .trim()
-      .refine(
-        (value) => value === '' || TEN_DIGIT_PHONE_REGEX.test(value),
-        'Mobile number must be exactly 10 digits.',
-      ),
+      .regex(TEN_DIGIT_PHONE_REGEX, 'Mobile number must be exactly 10 digits.'),
     password: z.string().min(8, 'Use at least 8 characters.'),
     confirm_password: z.string().min(8, 'Confirm your password.'),
     role: z.enum(['FARMER', 'COLLECTOR', 'LAB', 'FACTORY']),
@@ -95,7 +92,19 @@ export default function RegisterScreen() {
         params: { email: values.email.trim().toLowerCase() },
       });
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error));
+      const code = (error as { code?: string })?.code;
+      const errMsg = getApiErrorMessage(error);
+      if (code === 'ECONNABORTED' || /timeout/i.test(errMsg)) {
+        router.replace({
+          pathname: '/(auth)/verify',
+          params: {
+            email: values.email.trim().toLowerCase(),
+            timedOut: '1',
+          },
+        });
+        return;
+      }
+      setErrorMessage(errMsg);
     } finally {
       setWorking(false);
     }
@@ -172,11 +181,12 @@ export default function RegisterScreen() {
             autoComplete="tel"
             error={form.formState.errors.phone_number?.message}
             keyboardType="phone-pad"
-            label="Phone number (optional)"
+            label="Phone number"
             maxLength={10}
             onBlur={onBlur}
             onChangeText={(text) => onChange(sanitizePhoneInput(text))}
             placeholder="10-digit mobile number"
+            required
             value={value}
           />
         )}

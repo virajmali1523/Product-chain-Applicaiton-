@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { isRunningInExpoGo } from 'expo';
+import * as Notifications from 'expo-notifications';
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
@@ -12,6 +14,12 @@ import { AppKeyboardProvider } from '@/components/KeyboardShell';
 import { SlowNetworkBanner } from '@/components/SlowNetworkBanner';
 import { ToastProvider } from '@/components/ToastProvider';
 import { Palette } from '@/constants/theme';
+import {
+  configureDownloadNotifications,
+  handleDownloadNotificationResponse,
+} from '@/utils/downloadNotifications';
+
+configureDownloadNotifications();
 
 SplashScreen.preventAutoHideAsync();
 if (!isRunningInExpoGo()) {
@@ -96,6 +104,27 @@ function RootNavigator() {
   );
 }
 
+function DownloadNotificationObserver() {
+  const lastResponse = Notifications.useLastNotificationResponse();
+
+  useEffect(() => {
+    if (lastResponse) {
+      void handleDownloadNotificationResponse(lastResponse);
+    }
+  }, [lastResponse]);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        void handleDownloadNotificationResponse(response);
+      },
+    );
+    return () => subscription.remove();
+  }, []);
+
+  return null;
+}
+
 export default function RootLayout() {
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(Palette.paper);
@@ -109,6 +138,7 @@ export default function RootLayout() {
             <AuthProvider>
               <ToastProvider>
                 <StatusBar style="dark" />
+                {Platform.OS !== 'web' ? <DownloadNotificationObserver /> : null}
                 <RootNavigator />
                 <SlowNetworkBanner />
               </ToastProvider>

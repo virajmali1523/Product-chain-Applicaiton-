@@ -10,7 +10,7 @@ import {
 } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { farmerApi, getApiErrorMessage } from '@/api';
+import { farmerApi } from '@/api';
 import { BatchCard } from '@/components/BatchCard';
 import { PortalHeader } from '@/components/PortalHeader';
 import {
@@ -18,7 +18,6 @@ import {
   Card,
   DashboardSkeleton,
   EmptyState,
-  ErrorState,
   PageHeader,
   ScreenLayout,
   StatCard,
@@ -79,29 +78,47 @@ export default function FarmerDashboardScreen() {
       {isLoading ? (
         <DashboardSkeleton cardVariant="batch" sectionCount={1} />
       ) : error ? (
-        <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
+        <Card
+          subtitle="Registered harvest batches and custody overview"
+          title="Harvest overview">
+          <EmptyState
+            action={
+              <Button onPress={retry} variant="secondary">
+                Refresh
+              </Button>
+            }
+            badge="No data found"
+            message="No harvest records are available to display right now."
+            title="No harvest data available"
+            variant="batch"
+          />
+        </Card>
       ) : (
         <>
           <StatGrid>
             <StatCard
               icon={<Boxes color={Palette.forest} size={15} />}
               label="Total registered"
+              onPress={() => router.push('/(farmer)/(tabs)/batches')}
               value={counts?.total_batches ?? 0}
             />
             <StatCard
               caption="Awaiting next step"
               icon={<Clock3 color={Palette.forest} size={15} />}
               label="Registered"
+              onPress={() => router.push('/(farmer)/(tabs)/batches')}
               value={counts?.registered ?? 0}
             />
             <StatCard
               icon={<CheckCircle2 color={Palette.forest} size={15} />}
               label="Approved"
+              onPress={() => router.push('/(farmer)/(tabs)/batches')}
               value={counts?.approved ?? 0}
             />
             <StatCard
               icon={<Leaf color={Palette.forest} size={15} />}
               label="Rejected"
+              onPress={() => router.push('/(farmer)/(tabs)/batches')}
               value={counts?.rejected ?? 0}
             />
           </StatGrid>
@@ -119,8 +136,17 @@ export default function FarmerDashboardScreen() {
             title="Recent batches">
             {batches.length === 0 ? (
               <EmptyState
-                message="Batches you register will appear here."
+                action={
+                  <Button
+                    iconLeft={<Plus color={Palette.white} size={15} />}
+                    onPress={() => router.push('/(farmer)/batches/new')}>
+                    Register new batch
+                  </Button>
+                }
+                badge="No records yet"
+                message="Batches you register will appear here with real-time custody status."
                 title="No batches yet"
+                variant="batch"
               />
             ) : (
               <View style={styles.list}>

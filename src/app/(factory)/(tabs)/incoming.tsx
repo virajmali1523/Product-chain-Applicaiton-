@@ -5,10 +5,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { factoryApi, getApiErrorMessage } from '@/api';
 import type { TransferEvent } from '@/api/types';
+import { SortBar, TRANSFER_SORTS } from '@/components/ListControls';
 import { PortalHeader } from '@/components/PortalHeader';
+import { SearchBar } from '@/components/SearchBar';
 import { useToast } from '@/components/ToastProvider';
 import { TransferCard } from '@/components/TransferCard';
 import {
+  Button,
   Card,
   ConfirmDialog,
   EmptyState,
@@ -24,15 +27,24 @@ export default function FactoryIncomingScreen() {
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [confirmEvent, setConfirmEvent] = useState<TransferEvent | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [ordering, setOrdering] = useState('-transfer_date');
 
   const incoming = useQuery({
-    queryKey: ['factory', 'incoming'],
-    queryFn: factoryApi.pendingTransfers,
+    queryKey: ['factory', 'incoming', appliedSearch, ordering],
+    queryFn: () =>
+      factoryApi.pendingTransfers({
+        search: appliedSearch || undefined,
+        ordering,
+      }),
   });
 
   useFocusRefetch(() => {
     void incoming.refetch();
   });
+
+  const applySearch = () => setAppliedSearch(searchInput.trim());
 
   const mutation = useMutation({
     mutationFn: (eventId: string) => factoryApi.receiveTransfer(eventId),
@@ -58,25 +70,60 @@ export default function FactoryIncomingScreen() {
           title="Incoming batches"
         />
 
+        <SearchBar
+          onChangeText={(text) => {
+            setSearchInput(text);
+            if (!text.trim() && appliedSearch) setAppliedSearch('');
+          }}
+          onSubmit={applySearch}
+          placeholder="Search batch, herb, or sender…"
+          value={searchInput}
+        />
+
+        <SortBar
+          onChange={setOrdering}
+          options={TRANSFER_SORTS}
+          value={ordering}
+        />
+
         {mutation.error ? (
           <ErrorState message={getApiErrorMessage(mutation.error)} />
         ) : null}
 
         {incoming.isLoading || incoming.isFetching ? (
           <ListSkeleton variant="transfer" wrappedInCard />
-        ) : incoming.error ? (
-          <ErrorState
-            message={getApiErrorMessage(incoming.error)}
-            onRetry={() => void incoming.refetch()}
-          />
         ) : (
           <Card
             subtitle={`${incoming.data?.count ?? 0} transfers`}
             title="Pending receiving queue">
-            {events.length === 0 ? (
+            {incoming.error || events.length === 0 ? (
               <EmptyState
-                message="A batch appears here after a Collector initiates a transfer to your account."
+                action={
+                  appliedSearch ? (
+                    <Button
+                      onPress={() => {
+                        setSearchInput('');
+                        setAppliedSearch('');
+                      }}
+                      variant="secondary">
+                      Clear search
+                    </Button>
+                  ) : (
+                    <Button
+                      onPress={() => void incoming.refetch()}
+                      variant="secondary">
+                      Refresh queue
+                    </Button>
+                  )
+                }
+                badge={appliedSearch || incoming.error ? 'No data found' : 'Queue clear'}
+                message={
+                  appliedSearch
+                    ? `No incoming transfers matched "${appliedSearch}".`
+                    : 'A batch appears here after a Collector or Farmer initiates a transfer to your account.'
+                }
                 title="No incoming batches"
+                variant={appliedSearch ? 'search' : 'transfer'}
               />
             ) : (
               <View style={styles.list}>

@@ -13,8 +13,10 @@ import {
   type CreateManufacturingInput,
 } from '@/api';
 import type { ManufacturingRecord } from '@/api/types';
+import { SegmentedTabs, SortBar, type SortOption } from '@/components/ListControls';
 import { ManufacturingCard } from '@/components/ManufacturingCard';
 import { PortalHeader } from '@/components/PortalHeader';
+import { SearchBar } from '@/components/SearchBar';
 import { useToast } from '@/components/ToastProvider';
 import {
   Button,
@@ -94,9 +96,19 @@ function serializeParameters(pairs: ParameterPair[]): Record<string, unknown> {
   return result;
 }
 
+const MANUFACTURING_SORTS: SortOption[] = [
+  { label: 'Newest', value: '-process_date' },
+  { label: 'Oldest', value: 'process_date' },
+  { label: 'Product A–Z', value: 'product_name' },
+];
+
 export default function FactoryManufacturingScreen() {
   const { notify } = useToast();
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<'records' | 'create'>('records');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [ordering, setOrdering] = useState('-process_date');
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [parameters, setParameters] = useState<ParameterPair[]>([
     { name: '', value: '' },
@@ -108,11 +120,15 @@ export default function FactoryManufacturingScreen() {
 
   const batchesQuery = useQuery({
     queryKey: ['factory', 'inventory'],
-    queryFn: factoryApi.availableBatches,
+    queryFn: () => factoryApi.availableBatches(),
   });
   const recordsQuery = useQuery({
-    queryKey: ['factory', 'manufacturing'],
-    queryFn: factoryApi.manufacturingRecords,
+    queryKey: ['factory', 'manufacturing', appliedSearch, ordering],
+    queryFn: () =>
+      factoryApi.manufacturingRecords({
+        search: appliedSearch || undefined,
+        ordering,
+      }),
   });
 
   const form = useForm<ManufacturingFormValues>({
@@ -231,12 +247,40 @@ export default function FactoryManufacturingScreen() {
         recordsQuery.isFetching ? (
           <FormWorkspaceSkeleton recentVariant="batch" />
         ) : error ? (
-          <ErrorState message={getApiErrorMessage(error)} onRetry={retryAll} />
+          <Card
+            subtitle="Production runs and input batch records"
+            title="Manufacturing records">
+            <EmptyState
+              action={
+                <Button onPress={retryAll} variant="secondary">
+                  Refresh
+                </Button>
+              }
+              badge="No data found"
+              message="No manufacturing data is available to display right now."
+              title="No manufacturing data available"
+              variant="manufacturing"
+            />
+          </Card>
         ) : (
           <>
-            <Card
-              subtitle="Drafts do not reserve stock; completing a run consumes the selected input quantities."
-              title="Create manufacturing record">
+            <SegmentedTabs
+              onChange={setActiveTab}
+              tabs={[
+                {
+                  label: 'Production runs',
+                  value: 'records',
+                  count: recordsQuery.data?.count ?? records.length,
+                },
+                { label: 'New run', value: 'create' },
+              ]}
+              value={activeTab}
+            />
+
+            {activeTab === 'create' ? (
+              <Card
+                subtitle="Drafts do not reserve stock; completing a run consumes the selected input quantities."
+                title="Create manufacturing record">
               <View style={styles.formStack}>
                 {message ? <ErrorState message={message} /> : null}
 
@@ -492,8 +536,18 @@ export default function FactoryManufacturingScreen() {
 
                 {batches.length === 0 ? (
                   <EmptyState
+                    action={
+                      <Button
+                        onPress={() => router.push('/(factory)/(tabs)/incoming')}
+                        variant="secondary">
+                        Review incoming batches
+                      </Button>
+                    }
+                    badge="No inventory"
+                    compact
                     message="Receive a transfer and ensure the batch has approved laboratory results before manufacturing."
                     title="No eligible input batches"
+                    variant="batch"
                   />
                 ) : (
                   <View style={styles.batchList}>
@@ -589,49 +643,92 @@ export default function FactoryManufacturingScreen() {
                 </View>
               </View>
             </Card>
-
-            <Card
-              subtitle={`${recordsQuery.data?.count ?? 0} records · Tap a run for details`}
-              title="Manufacturing records">
-              {records.length === 0 ? (
-                <EmptyState
-                  message="Create a manufacturing record after receiving eligible raw-material batches."
-                  title="No manufacturing records"
+            ) : (
+              <>
+                <SearchBar
+                  onChangeText={(text) => {
+                    setSearchInput(text);
+                    if (!text.trim() && appliedSearch) setAppliedSearch('');
+                  }}
+                  onSubmit={() => setAppliedSearch(searchInput.trim())}
+                  placeholder="Search run ID or product name…"
+                  value={searchInput}
                 />
-              ) : (
-                <View style={styles.recordList}>
-                  {records.map((record) => (
-                    <ManufacturingCard
-                      key={record.manufacturing_id}
-                      onAction={(rec, complete) => {
-                        if (complete) {
-                          lifecycle.mutate({
-                            id: rec.manufacturing_id,
-                            complete: true,
-                          });
-                        } else {
-                          setCancelTarget(rec);
-                        }
-                      }}
-                      onPress={() =>
-                        router.push({
-                          pathname: '/(factory)/manufacturing/[manufacturingId]',
-                          params: {
-                            manufacturingId: record.manufacturing_id,
-                          },
-                        })
+
+                <SortBar
+                  onChange={setOrdering}
+                  options={MANUFACTURING_SORTS}
+                  value={ordering}
+                />
+
+                <Card
+                  subtitle={`${recordsQuery.data?.count ?? 0} records · Tap a run for details`}
+                  title="Manufacturing records">
+                  {records.length === 0 ? (
+                    <EmptyState
+                      action={
+                        appliedSearch ? (
+                          <Button
+                            onPress={() => {
+                              setSearchInput('');
+                              setAppliedSearch('');
+                            }}
+                            variant="secondary">
+                            Clear search
+                          </Button>
+                        ) : (
+                          <Button
+                            iconLeft={<Plus color={Palette.white} size={15} />}
+                            onPress={() => setActiveTab('create')}>
+                            Create new run
+                          </Button>
+                        )
                       }
-                      record={record}
-                      workingId={
-                        lifecycle.isPending
-                          ? lifecycle.variables?.id
-                          : undefined
+                      badge={appliedSearch ? 'No data found' : 'No runs yet'}
+                      message={
+                        appliedSearch
+                          ? `No manufacturing runs matched "${appliedSearch}".`
+                          : 'Create a manufacturing record after receiving eligible raw-material batches.'
                       }
+                      title="No manufacturing records"
+                      variant={appliedSearch ? 'search' : 'manufacturing'}
                     />
-                  ))}
-                </View>
-              )}
-            </Card>
+                  ) : (
+                    <View style={styles.recordList}>
+                      {records.map((record) => (
+                        <ManufacturingCard
+                          key={record.manufacturing_id}
+                          onAction={(rec, complete) => {
+                            if (complete) {
+                              lifecycle.mutate({
+                                id: rec.manufacturing_id,
+                                complete: true,
+                              });
+                            } else {
+                              setCancelTarget(rec);
+                            }
+                          }}
+                          onPress={() =>
+                            router.push({
+                              pathname: '/(factory)/manufacturing/[manufacturingId]',
+                              params: {
+                                manufacturingId: record.manufacturing_id,
+                              },
+                            })
+                          }
+                          record={record}
+                          workingId={
+                            lifecycle.isPending
+                              ? lifecycle.variables?.id
+                              : undefined
+                          }
+                        />
+                      ))}
+                    </View>
+                  )}
+                </Card>
+              </>
+            )}
           </>
         )}
       </ScreenLayout>

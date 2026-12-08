@@ -35,7 +35,7 @@ export default function CollectorIncomingDetailScreen() {
 
   const pending = useQuery({
     queryKey: ['collector', 'incoming'],
-    queryFn: collectorApi.pendingTransfers,
+    queryFn: () => collectorApi.pendingTransfers(),
   });
 
   useFocusRefetch(() => {
@@ -49,7 +49,10 @@ export default function CollectorIncomingDetailScreen() {
   const action = useMutation({
     mutationFn: async (accepted: boolean) => {
       if (accepted) return collectorApi.accept(decodedId, remarks);
-      return collectorApi.reject(decodedId, remarks);
+      if (!remarks.trim()) {
+        throw new Error('Enter rejection remarks before rejecting this transfer.');
+      }
+      return collectorApi.reject(decodedId, remarks.trim());
     },
     onSuccess: async (_result, accepted) => {
       await queryClient.invalidateQueries({ queryKey: ['collector'] });
@@ -72,7 +75,16 @@ export default function CollectorIncomingDetailScreen() {
               <Button
                 disabled={action.isPending}
                 iconLeft={<X color={Palette.red} size={15} />}
-                onPress={() => setConfirmReject(true)}
+                onPress={() => {
+                  if (!remarks.trim()) {
+                    setMessage(
+                      'Please enter rejection remarks before rejecting this transfer.',
+                    );
+                    return;
+                  }
+                  setMessage('');
+                  setConfirmReject(true);
+                }}
                 style={styles.rejectBtn}
                 variant="danger">
                 Reject
@@ -98,17 +110,23 @@ export default function CollectorIncomingDetailScreen() {
         refreshing={pending.isRefetching}>
         {pending.isLoading || pending.isFetching ? (
           <TransferDetailSkeleton />
-        ) : pending.error ? (
-          <ErrorState
-            message={getApiErrorMessage(pending.error)}
-            onRetry={() => void pending.refetch()}
-          />
-        ) : !event ? (
+        ) : pending.error || !event ? (
           <>
             <PageHeader eyebrow="Custody request" title="Transfer not found" />
             <EmptyState
+              action={
+                <Button
+                  onPress={() =>
+                    pending.error ? void pending.refetch() : router.back()
+                  }
+                  variant="secondary">
+                  {pending.error ? 'Refresh' : 'Go back'}
+                </Button>
+              }
+              badge="No data found"
               message="It may have already been accepted, rejected, or removed from your pending list."
               title="This request is no longer pending"
+              variant="notFound"
             />
           </>
         ) : (
@@ -169,14 +187,14 @@ export default function CollectorIncomingDetailScreen() {
             </Card>
 
             <Card
-              subtitle="A rejection reason is recorded permanently in the custody log."
+              subtitle="Review remarks are required when rejecting a transfer and are saved in the custody log."
               title="Review notes">
               <View style={styles.reviewStack}>
                 <FormField
                   label="Review notes / rejection reason"
                   multiline
                   onChangeText={setRemarks}
-                  placeholder="Add a note for the custody record…"
+                  placeholder="Enter remarks (required when rejecting)…"
                   value={remarks}
                 />
                 {message ? <ErrorState message={message} /> : null}

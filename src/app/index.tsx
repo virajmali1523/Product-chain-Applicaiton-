@@ -48,6 +48,16 @@ export default function IndexScreen() {
   }
 
   const nextStep = onboardingQuery.data?.next_step;
+  if (!user.is_email_verified || nextStep === 'VERIFY_EMAIL') {
+    return (
+      <Redirect
+        href={{
+          pathname: '/(auth)/verify',
+          params: { email: user.email, unverified: '1' },
+        }}
+      />
+    );
+  }
   if (nextStep === 'CREATE_PROFILE') {
     return <Redirect href="/onboarding" />;
   }

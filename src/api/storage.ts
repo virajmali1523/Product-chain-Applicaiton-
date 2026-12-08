@@ -5,9 +5,11 @@ import type { Tokens } from './types';
 
 const TOKEN_STORAGE_KEY = 'mooltrace.tokens';
 const WELCOME_STORAGE_KEY = 'mooltrace.welcome_seen';
+const DOWNLOAD_DIR_STORAGE_KEY = 'mooltrace.download_directory_uri';
 
 let cachedTokens: Tokens | null | undefined;
 let cachedWelcomeSeen: boolean | undefined;
+let cachedDownloadDirUri: string | null | undefined;
 
 function parseTokens(raw: string | null): Tokens | null {
   if (!raw) return null;
@@ -117,5 +119,60 @@ export async function markWelcomeSeen(): Promise<void> {
     await SecureStore.setItemAsync(WELCOME_STORAGE_KEY, '1');
   } catch {
     // Ignore persistence failures on constrained storage.
+  }
+}
+
+/** Read the persisted user-granted download folder URI (SAF tree URI on Android, directory URI on iOS). */
+export async function readDownloadDirectoryUri(): Promise<string | null> {
+  if (cachedDownloadDirUri !== undefined) return cachedDownloadDirUri;
+
+  let raw: string | null = null;
+  if (Platform.OS === 'web') {
+    raw =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem(DOWNLOAD_DIR_STORAGE_KEY)
+        : null;
+  } else {
+    try {
+      raw = await SecureStore.getItemAsync(DOWNLOAD_DIR_STORAGE_KEY);
+    } catch {
+      raw = null;
+    }
+  }
+
+  cachedDownloadDirUri = raw && raw.trim() ? raw.trim() : null;
+  return cachedDownloadDirUri;
+}
+
+/** Persist the user-granted download folder URI so subsequent downloads do not re-prompt. */
+export async function writeDownloadDirectoryUri(uri: string): Promise<void> {
+  const trimmed = uri.trim();
+  cachedDownloadDirUri = trimmed || null;
+  if (Platform.OS === 'web') {
+    if (typeof localStorage !== 'undefined' && trimmed) {
+      localStorage.setItem(DOWNLOAD_DIR_STORAGE_KEY, trimmed);
+    }
+    return;
+  }
+  try {
+    await SecureStore.setItemAsync(DOWNLOAD_DIR_STORAGE_KEY, trimmed);
+  } catch {
+    // Ignore persistence failures on constrained storage.
+  }
+}
+
+/** Clear the persisted download folder URI (e.g. if folder access was revoked). */
+export async function clearDownloadDirectoryUri(): Promise<void> {
+  cachedDownloadDirUri = null;
+  if (Platform.OS === 'web') {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(DOWNLOAD_DIR_STORAGE_KEY);
+    }
+    return;
+  }
+  try {
+    await SecureStore.deleteItemAsync(DOWNLOAD_DIR_STORAGE_KEY);
+  } catch {
+    // Ignore missing entry errors during cleanup.
   }
 }

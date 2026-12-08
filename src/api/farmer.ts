@@ -46,16 +46,81 @@ export interface FarmerProfile {
   verification_status: string;
 }
 
+export interface BatchHistoryEvent {
+  event_type:
+    | 'BATCH_REGISTERED'
+    | 'TRANSFER'
+    | 'LAB_TEST'
+    | 'MANUFACTURING'
+    | 'PRODUCT'
+    | string;
+  event_id?: string;
+  status?: string;
+  occurred_at?: string;
+  created_at?: string;
+  batch_identifier?: string;
+  herb_name?: string;
+  botanical_name?: string;
+  quantity?: string;
+  unit?: string;
+  farmer_name?: string;
+  village?: string;
+  district?: string;
+  state?: string;
+  collection_date?: string;
+  collection_time?: string;
+  cultivation_method?: string;
+  harvest_notes?: string;
+  from_party_name?: string;
+  from_role?: string;
+  to_party_name?: string;
+  to_role?: string;
+  transfer_location?: string;
+  transfer_date?: string;
+  remarks?: string;
+  test_id?: string;
+  lab_name?: string;
+  laboratory?: string;
+  test_type?: string;
+  test_date?: string;
+  test_result?: string;
+  result_summary?: string;
+  measurements?: import('./types').LabMeasurement[];
+  record_id?: string;
+  factory_name?: string;
+  product_name?: string;
+  process_type?: string;
+  facility_line?: string;
+  standard_operating_procedure?: string;
+  solvent_method?: string;
+  output_quantity?: string;
+  manufacturing_date?: string;
+  notes?: string;
+  product_id?: string;
+  batch_number?: string;
+  total_quantity?: string;
+  manufacture_date?: string;
+  expiry_date?: string;
+  qr_reference?: string;
+  verification_url?: string | null;
+  [key: string]: unknown;
+}
+
 export interface BatchHistory {
   batch: HerbBatch;
-  history: Record<string, string>[];
+  history: BatchHistoryEvent[];
 }
 
 export const farmerApi = {
   dashboard: async () =>
     (await api.get<DashboardCounts>('/api/farmers/dashboard/')).data,
 
-  batches: async (params?: { search?: string; status?: string; page?: number }) =>
+  batches: async (params?: {
+    search?: string;
+    status?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
     (await api.get<ApiPage<HerbBatch>>('/api/farmers/batches/', { params })).data,
 
   batch: async (batchId: string) =>

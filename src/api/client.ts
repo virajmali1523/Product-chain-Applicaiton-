@@ -173,6 +173,11 @@ api.interceptors.response.use(
   },
 );
 
+/** Return true when the server responded with HTTP 404 (not found). */
+export function isNotFoundError(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.status === 404;
+}
+
 /** Extract a human-readable error message from Axios or standard errors. */
 export function getApiErrorMessage(error: unknown): string {
   if (isAxiosError(error)) {

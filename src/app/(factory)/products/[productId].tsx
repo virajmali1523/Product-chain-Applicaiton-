@@ -8,17 +8,19 @@ import {
   Copy,
   QrCode,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type Svg from 'react-native-svg';
 
 import { factoryApi, getApiErrorMessage } from '@/api';
 import { DetailHeader } from '@/components/DetailHeader';
+import { FileActionPair, useFileActions } from '@/components/FileAttachmentRow';
+import { QrCodeView, exportQrPng } from '@/components/QrCodeView';
 import { useToast } from '@/components/ToastProvider';
 import {
   Button,
   Card,
   EmptyState,
-  ErrorState,
   KeyValueRow,
   PageHeader,
   ProductDetailSkeleton,
@@ -28,7 +30,6 @@ import {
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
 import { useFocusRefetch } from '@/hooks/useFocusRefetch';
-import { downloadProtectedAsset } from '@/utils/download';
 import {
   formatDate,
   formatQuantity,
@@ -40,12 +41,20 @@ export default function ProductDetailScreen() {
   const decodedId = decodeURIComponent(productId);
   const { notify } = useToast();
   const queryClient = useQueryClient();
+  const svgRef = useRef<Svg | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const {
+    isViewing,
+    isDownloading,
+    viewFile,
+    downloadFile,
+    previewModal,
+  } = useFileActions();
 
   const productsQuery = useQuery({
     queryKey: ['factory', 'products'],
-    queryFn: factoryApi.products,
+    queryFn: () => factoryApi.products(),
   });
 
   useFocusRefetch(() => {
@@ -57,7 +66,8 @@ export default function ProductDetailScreen() {
   );
 
   const verificationUrl = product
-    ? getPublicVerificationUrl(product.qr_reference)
+    ? product.verification_url?.trim() ||
+      getPublicVerificationUrl(product.qr_reference)
     : '';
 
   const copyLink = async () => {
@@ -71,14 +81,14 @@ export default function ProductDetailScreen() {
   };
 
   const shareQr = async () => {
-    if (!product) return;
+    if (!product || !verificationUrl) return;
     setDownloading(true);
     try {
-      await downloadProtectedAsset(
-        `/api/products/${encodeURIComponent(product.product_id)}/assets/qr/`,
-        `${product.batch_number}-qr.png`,
-        'image/png',
-      );
+      await exportQrPng({
+        value: verificationUrl,
+        fileName: `${product.batch_number}-qr.png`,
+        svgRef,
+      });
     } catch (error) {
       notify(getApiErrorMessage(error), 'error');
     } finally {
@@ -113,7 +123,7 @@ export default function ProductDetailScreen() {
               Copy link
             </Button>
             <Button
-              disabled={!product.qr_code_image}
+              disabled={!verificationUrl}
               iconLeft={<ArrowDownToLine color={Palette.white} size={15} />}
               loading={downloading}
               onPress={() => void shareQr()}
@@ -134,15 +144,23 @@ export default function ProductDetailScreen() {
       refreshing={productsQuery.isRefetching}>
       {productsQuery.isLoading || productsQuery.isFetching ? (
         <ProductDetailSkeleton />
-      ) : productsQuery.error ? (
-        <ErrorState
-          message={getApiErrorMessage(productsQuery.error)}
-          onRetry={() => void productsQuery.refetch()}
-        />
-      ) : !product ? (
+      ) : productsQuery.error || !product ? (
         <EmptyState
+          action={
+            <Button
+              onPress={() =>
+                productsQuery.error
+                  ? void productsQuery.refetch()
+                  : router.back()
+              }
+              variant="secondary">
+              {productsQuery.error ? 'Refresh' : 'Go back'}
+            </Button>
+          }
+          badge="No data found"
           message="The requested product record could not be found."
           title="Product not found"
+          variant="notFound"
         />
       ) : (
         <>
@@ -155,11 +173,22 @@ export default function ProductDetailScreen() {
           <Card glass>
             <View style={styles.heroRow}>
               {product.product_image ? (
-                <Image
-                  contentFit="cover"
-                  source={{ uri: product.product_image }}
-                  style={styles.productImage}
-                />
+                <Pressable
+                  accessibilityLabel="Preview product image"
+                  onPress={() =>
+                    void viewFile({
+                      key: `prod-img-${product.product_id}`,
+                      urlOrPath: product.product_image!,
+                      filename: `${product.batch_number}-product.jpg`,
+                      mimeType: 'image/jpeg',
+                    })
+                  }>
+                  <Image
+                    contentFit="cover"
+                    source={{ uri: product.product_image }}
+                    style={styles.productImage}
+                  />
+                </Pressable>
               ) : null}
               <View style={styles.heroMeta}>
                 <StatusBadge value={product.status} />
@@ -170,6 +199,33 @@ export default function ProductDetailScreen() {
                 </Text>
               </View>
             </View>
+            {product.product_image ? (
+              <View style={styles.imageActions}>
+                <FileActionPair
+                  compact
+                  downloadLabel="Download image"
+                  downloading={isDownloading(`prod-img-${product.product_id}`)}
+                  onDownload={() =>
+                    void downloadFile({
+                      key: `prod-img-${product.product_id}`,
+                      urlOrPath: product.product_image!,
+                      filename: `${product.batch_number}-product.jpg`,
+                      mimeType: 'image/jpeg',
+                    })
+                  }
+                  onView={() =>
+                    void viewFile({
+                      key: `prod-img-${product.product_id}`,
+                      urlOrPath: product.product_image!,
+                      filename: `${product.batch_number}-product.jpg`,
+                      mimeType: 'image/jpeg',
+                    })
+                  }
+                  viewLabel="View image"
+                  viewing={isViewing(`prod-img-${product.product_id}`)}
+                />
+              </View>
+            ) : null}
           </Card>
 
           <Card subtitle="Product label & batch metadata" title="Product specifications">
@@ -216,16 +272,15 @@ export default function ProductDetailScreen() {
             subtitle="Consumer verification code"
             title="QR code">
             <View style={styles.qrCenter}>
-              {product.qr_code_image ? (
-                <Image
-                  contentFit="contain"
-                  source={{ uri: product.qr_code_image }}
-                  style={styles.qrImage}
-                />
+              {verificationUrl ? (
+                <QrCodeView ref={svgRef} size={200} value={verificationUrl} />
               ) : (
                 <EmptyState
-                  message="QR code image is not available yet."
+                  badge="QR pending"
+                  compact
+                  message="Verification URL is not available yet."
                   title="QR unavailable"
+                  variant="qr"
                 />
               )}
             </View>
@@ -269,8 +324,11 @@ export default function ProductDetailScreen() {
             title="Source herb batches">
             {product.source_batches.length === 0 ? (
               <EmptyState
+                badge="No data found"
+                compact
                 message="No source batches are linked to this product."
                 title="No source batches"
+                variant="batch"
               />
             ) : (
               <View style={styles.sourceList}>
@@ -304,6 +362,7 @@ export default function ProductDetailScreen() {
           </Card>
         </>
       )}
+      {previewModal}
     </ScreenLayout>
   );
 }
@@ -321,6 +380,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
+  },
+  imageActions: {
+    marginTop: 12,
   },
   productImage: {
     width: 80,

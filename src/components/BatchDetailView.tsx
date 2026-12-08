@@ -2,21 +2,18 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import * as WebBrowser from 'expo-web-browser';
+import { router } from 'expo-router';
 import {
   ArrowRight,
   Beaker,
-  Clock3,
-  Download,
   Edit3,
-  FileImage,
   FileText,
   Save,
   Truck,
   UploadCloud,
   X,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
@@ -32,8 +29,14 @@ import {
 import type { HerbBatch } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
 import { DetailHeader } from '@/components/DetailHeader';
+import {
+  FileActionPair,
+  FileAttachmentRow,
+  useFileActions,
+} from '@/components/FileAttachmentRow';
 import { AppKeyboardAwareScrollView } from '@/components/KeyboardShell';
 import { useToast } from '@/components/ToastProvider';
+import { TraceabilityGraph } from '@/components/TraceabilityGraph';
 import {
   BatchDetailSkeleton,
   Button,
@@ -56,20 +59,9 @@ import {
 import { formatStatusLabel } from '@/constants/status';
 import { Palette, Radii } from '@/constants/theme';
 import { useFocusRefetch } from '@/hooks/useFocusRefetch';
-import { downloadProtectedAsset } from '@/utils/download';
+import { getGrantedDeviceLocation } from '@/utils/deviceLocation';
 import { formatDate, formatQuantity } from '@/utils/format';
 import { documentAssetToUpload, imageAssetToUpload } from '@/utils/media';
-
-function eventTitle(type?: string): string {
-  const titles: Record<string, string> = {
-    BATCH_REGISTERED: 'Batch registered',
-    TRANSFER: 'Custody transfer',
-    LAB_TEST: 'Laboratory test',
-    MANUFACTURING: 'Manufacturing run',
-    PRODUCT: 'Finished product',
-  };
-  return type ? (titles[type] ?? formatStatusLabel(type)) : 'Traceability event';
-}
 
 const editBatchSchema = z.object({
   herb_name: z.string().trim().min(2, 'Enter the herb name.'),
@@ -114,7 +106,13 @@ export function BatchDetailView({
   const [actionMode, setActionMode] = useState<'lab' | 'transfer' | null>(null);
   const [editingBatch, setEditingBatch] = useState(false);
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
-  const [downloadingCert, setDownloadingCert] = useState(false);
+  const {
+    isViewing,
+    isDownloading,
+    viewFile,
+    downloadFile,
+    previewModal,
+  } = useFileActions();
 
   const historyQuery = useQuery({
     queryKey: ['batch', 'history', batchId],
@@ -178,22 +176,58 @@ export function BatchDetailView({
   if (primaryError || !batch) {
     return (
       <ScreenLayout header={<DetailHeader title="Batch Details" />}>
-        <ErrorState
-          message={
-            primaryError
-              ? getApiErrorMessage(primaryError)
-              : 'Batch details could not be loaded.'
+        <EmptyState
+          action={
+            <Button
+              onPress={() => (primaryError ? refetchAll() : router.back())}
+              variant="secondary">
+              {primaryError ? 'Refresh' : 'Go back'}
+            </Button>
           }
-          onRetry={refetchAll}
+          badge="No data found"
+          message="No harvest batch matches this identifier or you no longer have access to it."
+          title="Batch not found"
+          variant="notFound"
         />
       </ScreenLayout>
     );
   }
 
-  const isFarmerOwner = mode === 'farmer' && user?.role === 'FARMER';
+  const ownerRole = batch.current_owner_role;
+  const isFarmerOwner =
+    mode === 'farmer' &&
+    user?.role === 'FARMER' &&
+    (ownerRole
+      ? ownerRole === 'FARMER'
+      : !['WITH_COLLECTOR', 'WITH_FACTORY', 'IN_MANUFACTURING', 'MANUFACTURED'].includes(
+          batch.status,
+        ));
+  const isCollectorOwner =
+    user?.role === 'COLLECTOR' &&
+    (ownerRole
+      ? ownerRole === 'COLLECTOR'
+      : ['WITH_COLLECTOR', 'APPROVED', 'REJECTED'].includes(batch.status));
+
   const canEditBatch = isFarmerOwner && batch.status === 'REGISTERED';
   const canEditEvidence =
     isFarmerOwner && ['REGISTERED', 'COLLECTED'].includes(batch.status);
+  const canRequestLabTest =
+    (isFarmerOwner &&
+      !['UNDER_TESTING', 'IN_MANUFACTURING', 'MANUFACTURED'].includes(
+        batch.status,
+      )) ||
+    (isCollectorOwner &&
+      ['WITH_COLLECTOR', 'APPROVED', 'REJECTED'].includes(batch.status));
+  const canInitiateTransfer =
+    (isFarmerOwner &&
+      !['IN_MANUFACTURING', 'MANUFACTURED'].includes(batch.status)) ||
+    (isCollectorOwner &&
+      ['WITH_COLLECTOR', 'APPROVED', 'REJECTED'].includes(batch.status));
+
+  const isLabApproved =
+    batch.status === 'APPROVED' ||
+    labTestQuery.data?.status === 'APPROVED' ||
+    labHistoryEvent?.status === 'APPROVED';
 
   const uploadPhotoEvidence = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -226,7 +260,17 @@ export function BatchDetailView({
 
   const uploadDocumentEvidence = async () => {
     const res = await DocumentPicker.getDocumentAsync({
-      type: ['application/pdf', 'image/*'],
+      type: [
+        'application/pdf',
+        'image/*',
+        'video/*',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'text/plain',
+        'text/csv',
+      ],
       copyToCacheDirectory: true,
     });
     if (res.canceled || !res.assets[0]) return;
@@ -249,20 +293,14 @@ export function BatchDetailView({
     }
   };
 
-  const handleDownloadCertificate = async (testId: string) => {
-    setDownloadingCert(true);
-    try {
-      await downloadProtectedAsset(
-        `/api/private/lab-tests/${encodeURIComponent(testId)}/certificate/`,
-        `lab-certificate-${testId}.pdf`,
-        'application/pdf',
-      );
-    } catch (error) {
-      notify(getApiErrorMessage(error), 'error');
-    } finally {
-      setDownloadingCert(false);
-    }
-  };
+  const certificateTarget = (testId: string, explicitUrl?: string | null) => ({
+    key: `cert-${testId}`,
+    urlOrPath:
+      explicitUrl?.trim() ||
+      `/api/private/lab-tests/${encodeURIComponent(testId)}/certificate/`,
+    filename: `lab-certificate-${testId}.pdf`,
+    mimeType: 'application/pdf',
+  });
 
   const origin =
     [batch.village, batch.district, batch.state].filter(Boolean).join(', ') ||
@@ -273,21 +311,25 @@ export function BatchDetailView({
     <>
       <ScreenLayout
         footer={
-          isFarmerOwner ? (
+          canRequestLabTest || canInitiateTransfer ? (
             <View style={styles.footerActions}>
-              <Button
-                iconLeft={<Beaker color={Palette.ink} size={15} />}
-                onPress={() => setActionMode('lab')}
-                style={styles.footerBtn}
-                variant="secondary">
-                Request lab test
-              </Button>
-              <Button
-                iconLeft={<Truck color={Palette.white} size={15} />}
-                onPress={() => setActionMode('transfer')}
-                style={styles.footerBtn}>
-                Transfer batch
-              </Button>
+              {canRequestLabTest ? (
+                <Button
+                  iconLeft={<Beaker color={Palette.ink} size={15} />}
+                  onPress={() => setActionMode('lab')}
+                  style={styles.footerBtn}
+                  variant="secondary">
+                  Request lab test
+                </Button>
+              ) : null}
+              {canInitiateTransfer ? (
+                <Button
+                  iconLeft={<Truck color={Palette.white} size={15} />}
+                  onPress={() => setActionMode('transfer')}
+                  style={styles.footerBtn}>
+                  {isCollectorOwner ? 'Transfer to factory' : 'Transfer batch'}
+                </Button>
+              ) : null}
             </View>
           ) : undefined
         }
@@ -353,6 +395,7 @@ export function BatchDetailView({
             }
             subtitle={
               labTest?.laboratory_name ??
+              labHistoryEvent?.lab_name ??
               labHistoryEvent?.laboratory ??
               'Laboratory quality summary'
             }
@@ -404,16 +447,28 @@ export function BatchDetailView({
                 ) : null}
 
                 {labTest.certificate_available ? (
-                  <Button
-                    fullWidth
-                    iconLeft={<Download color={Palette.ink} size={15} />}
-                    loading={downloadingCert}
-                    onPress={() => void handleDownloadCertificate(labTest.test_id)}
-                    variant="secondary">
-                    {downloadingCert
-                      ? 'Downloading…'
-                      : 'View / Download Certificate'}
-                  </Button>
+                  <FileActionPair
+                    downloadLabel="Download"
+                    downloading={isDownloading(`cert-${labTest.test_id}`)}
+                    onDownload={() =>
+                      void downloadFile(
+                        certificateTarget(
+                          labTest.test_id,
+                          labTest.certificate_url,
+                        ),
+                      )
+                    }
+                    onView={() =>
+                      void viewFile(
+                        certificateTarget(
+                          labTest.test_id,
+                          labTest.certificate_url,
+                        ),
+                      )
+                    }
+                    viewLabel="View"
+                    viewing={isViewing(`cert-${labTest.test_id}`)}
+                  />
                 ) : null}
               </View>
             ) : (
@@ -424,7 +479,11 @@ export function BatchDetailView({
                 />
                 <KeyValueRow
                   label="Laboratory"
-                  value={labHistoryEvent?.laboratory || 'Assigned laboratory'}
+                  value={
+                    labHistoryEvent?.lab_name ||
+                    labHistoryEvent?.laboratory ||
+                    'Assigned laboratory'
+                  }
                 />
                 <KeyValueRow
                   isLast
@@ -436,16 +495,16 @@ export function BatchDetailView({
                   }
                 />
                 {labTestId ? (
-                  <Button
-                    fullWidth
-                    iconLeft={<Download color={Palette.ink} size={15} />}
-                    loading={downloadingCert}
-                    onPress={() => void handleDownloadCertificate(labTestId)}
-                    variant="secondary">
-                    {downloadingCert
-                      ? 'Checking certificate…'
-                      : 'View / Download Certificate'}
-                  </Button>
+                  <FileActionPair
+                    downloadLabel="Download"
+                    downloading={isDownloading(`cert-${labTestId}`)}
+                    onDownload={() =>
+                      void downloadFile(certificateTarget(labTestId))
+                    }
+                    onView={() => void viewFile(certificateTarget(labTestId))}
+                    viewLabel="View"
+                    viewing={isViewing(`cert-${labTestId}`)}
+                  />
                 ) : null}
               </View>
             )}
@@ -482,78 +541,57 @@ export function BatchDetailView({
               <InlineEvidenceSkeleton />
             ) : (evidenceQuery.data?.length ?? 0) === 0 ? (
               <EmptyState
+                badge="No evidence"
+                compact
                 message="Evidence will appear here once uploaded."
                 title="No field evidence"
+                variant="evidence"
               />
             ) : (
               <View style={styles.evidenceList}>
-                {evidenceQuery.data?.map((evidence) => (
-                  <Pressable
-                    key={evidence.evidence_id}
-                    onPress={() => void WebBrowser.openBrowserAsync(evidence.file)}
-                    style={styles.evidenceRow}>
-                    <View style={styles.evidenceLeft}>
-                      <FileImage color={Palette.forest} size={16} />
-                      <Text style={styles.evidenceLabel} numberOfLines={1}>
-                        {evidence.label || evidence.kind}
-                      </Text>
-                    </View>
-                    <View style={styles.evidenceRight}>
-                      <Text style={styles.evidenceDate}>
-                        {formatDate(evidence.created_at.slice(0, 10))}
-                      </Text>
-                      <ArrowRight color={Palette.forest} size={14} />
-                    </View>
-                  </Pressable>
-                ))}
+                {evidenceQuery.data?.map((evidence) => {
+                  const key = `ev-${evidence.evidence_id}`;
+                  const target = {
+                    key,
+                    urlOrPath: evidence.file,
+                    filename: evidence.label || undefined,
+                    mimeType:
+                      evidence.kind === 'PHOTO' ? 'image/jpeg' : undefined,
+                  };
+                  return (
+                    <FileAttachmentRow
+                      downloading={isDownloading(key)}
+                      filename={evidence.label || undefined}
+                      key={evidence.evidence_id}
+                      kind={evidence.kind}
+                      mimeType={
+                        evidence.kind === 'PHOTO' ? 'image/jpeg' : undefined
+                      }
+                      onDownload={() => void downloadFile(target)}
+                      onView={() => void viewFile(target)}
+                      subtitle={`Uploaded ${formatDate(evidence.created_at.slice(0, 10))}`}
+                      title={evidence.label || evidence.kind}
+                      viewing={isViewing(key)}
+                    />
+                  );
+                })}
               </View>
             )}
           </Card>
         ) : null}
 
         <Card
-          subtitle="Custody, testing, and production events"
-          title="Traceability history">
+          subtitle="Tap any stage to inspect custody handovers, laboratory assays, and manufacturing metadata"
+          title="Traceability graph">
           {historyEvents.length > 0 ? (
-            <View style={styles.timeline}>
-              {historyEvents.map((event, index) => {
-                const isLast = index === historyEvents.length - 1;
-                return (
-                  <View
-                    key={`${event.event_type}-${event.event_id}-${index}`}
-                    style={styles.timelineItem}>
-                    <View style={styles.timelineTrack}>
-                      <View style={styles.timelineDot}>
-                        <Clock3 color={Palette.forest} size={12} />
-                      </View>
-                      {!isLast ? <View style={styles.timelineLine} /> : null}
-                    </View>
-                    <View style={styles.timelineCopy}>
-                      <Text style={styles.timelineTitle}>
-                        {eventTitle(event.event_type)}
-                      </Text>
-                      <Text style={styles.timelineMeta}>
-                        {formatStatusLabel(event.status)}
-                        {event.from && event.to
-                          ? ` · ${event.from} → ${event.to}`
-                          : ''}
-                        {event.laboratory ? ` · ${event.laboratory}` : ''}
-                        {event.product_name ? ` · ${event.product_name}` : ''}
-                      </Text>
-                      {event.occurred_at ? (
-                        <Text style={styles.timelineDate}>
-                          {new Date(event.occurred_at).toLocaleString()}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
+            <TraceabilityGraph events={historyEvents} />
           ) : (
             <EmptyState
+              badge="No history"
+              compact
               message="No workflow events are currently recorded."
               title="History not available"
+              variant="history"
             />
           )}
         </Card>
@@ -561,7 +599,9 @@ export function BatchDetailView({
 
       {actionMode ? (
         <BatchActionModal
+          actorRole={isCollectorOwner ? 'COLLECTOR' : 'FARMER'}
           batch={batch}
+          isLabApproved={isLabApproved}
           mode={actionMode}
           onClose={() => setActionMode(null)}
         />
@@ -577,6 +617,8 @@ export function BatchDetailView({
           }}
         />
       ) : null}
+
+      {previewModal}
     </>
   );
 }
@@ -885,16 +927,23 @@ function EditBatchModal({
 }
 
 function BatchActionModal({
+  actorRole,
   batch,
+  isLabApproved,
   mode,
   onClose,
 }: {
+  actorRole: 'FARMER' | 'COLLECTOR';
   batch: HerbBatch;
+  isLabApproved: boolean;
   mode: 'lab' | 'transfer';
   onClose: () => void;
 }) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
+  const [transferTargetRole, setTransferTargetRole] = useState<
+    'COLLECTOR' | 'FACTORY'
+  >(actorRole === 'COLLECTOR' ? 'FACTORY' : 'COLLECTOR');
   const [selectedParticipant, setSelectedParticipant] = useState('');
   const [testType, setTestType] = useState('');
   const [location, setLocation] = useState('');
@@ -902,19 +951,44 @@ function BatchActionModal({
   const [message, setMessage] = useState('');
   const [working, setWorking] = useState(false);
 
+  const effectiveTargetRole: 'LAB' | 'COLLECTOR' | 'FACTORY' =
+    mode === 'lab'
+      ? 'LAB'
+      : actorRole === 'COLLECTOR'
+        ? 'FACTORY'
+        : transferTargetRole;
+
+  useEffect(() => {
+    if (mode !== 'transfer') return;
+    let active = true;
+    void (async () => {
+      const resolved = await getGrantedDeviceLocation();
+      if (!active || !resolved) return;
+      setLocation((curr) => (curr.trim() ? curr : resolved.address));
+    })();
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
   const participantsQuery = useQuery({
-    queryKey: ['participants', mode === 'lab' ? 'LAB' : 'COLLECTOR'],
-    queryFn: () => participantsApi.list(mode === 'lab' ? 'LAB' : 'COLLECTOR'),
+    queryKey: ['participants', effectiveTargetRole],
+    queryFn: () => participantsApi.list(effectiveTargetRole),
   });
 
-  const roleName = mode === 'lab' ? 'Laboratory' : 'Collector';
+  const roleName =
+    effectiveTargetRole === 'LAB'
+      ? 'Laboratory'
+      : effectiveTargetRole === 'FACTORY'
+        ? 'Factory'
+        : 'Collector';
   const participantOptions = (participantsQuery.data?.results ?? []).map(
     (p) => ({
       label: p.profile_name,
       subtitle: p.profile_registration_number
         ? `Reg: ${p.profile_registration_number}`
         : p.name,
-      value: mode === 'lab' ? p.profile_id : String(p.id),
+      value: effectiveTargetRole === 'LAB' ? p.profile_id : String(p.id),
     }),
   );
 
@@ -938,6 +1012,15 @@ function BatchActionModal({
         });
         notify('Laboratory test request submitted.');
       } else {
+        if (
+          actorRole === 'FARMER' &&
+          effectiveTargetRole === 'FACTORY' &&
+          !isLabApproved
+        ) {
+          throw new Error(
+            'Only lab-approved batches can be transferred directly from a Farmer to a Factory.',
+          );
+        }
         if (!location.trim()) {
           throw new Error('Enter the transfer location.');
         }
@@ -953,6 +1036,7 @@ function BatchActionModal({
         );
       }
       await queryClient.invalidateQueries({ queryKey: ['farmer'] });
+      await queryClient.invalidateQueries({ queryKey: ['collector'] });
       await queryClient.invalidateQueries({ queryKey: ['batch'] });
       onClose();
     } catch (error) {
@@ -976,7 +1060,7 @@ function BatchActionModal({
             <Text style={styles.modalTitle}>
               {mode === 'lab'
                 ? 'Submit for laboratory testing'
-                : 'Transfer batch to Collector'}
+                : `Transfer batch to ${roleName}`}
             </Text>
             <Text style={styles.modalSub}>{batch.batch_id}</Text>
           </View>
@@ -989,12 +1073,59 @@ function BatchActionModal({
           bottomOffset={24}
           contentContainerStyle={styles.modalBody}
           style={styles.modalRoot}>
+          {mode === 'transfer' && actorRole === 'FARMER' ? (
+            <View style={styles.targetSection}>
+              <SelectField
+                label="Recipient type"
+                onSelect={(nextRole) => {
+                  const chosen =
+                    nextRole === 'FACTORY' ? 'FACTORY' : 'COLLECTOR';
+                  setTransferTargetRole(chosen);
+                  setSelectedParticipant('');
+                  setMessage('');
+                }}
+                options={[
+                  {
+                    label: 'Collector',
+                    subtitle: 'Standard handover (any batch status)',
+                    value: 'COLLECTOR',
+                  },
+                  {
+                    label: 'Factory (Direct)',
+                    subtitle: isLabApproved
+                      ? 'Eligible: batch has approved lab clearance'
+                      : 'Requires lab approval before direct handover',
+                    value: 'FACTORY',
+                  },
+                ]}
+                searchable={false}
+                value={transferTargetRole}
+              />
+              {transferTargetRole === 'FACTORY' && !isLabApproved ? (
+                <InlineNotice>
+                  Direct Farmer to Factory transfers require an approved lab
+                  test. Select a Collector instead or complete lab testing first.
+                </InlineNotice>
+              ) : null}
+            </View>
+          ) : null}
+
           {participantsQuery.isLoading || participantsQuery.isFetching ? (
             <SkeletonFormFields fields={3} hasSubmitButton />
-          ) : participantsQuery.error ? (
-            <ErrorState
-              message={getApiErrorMessage(participantsQuery.error)}
-              onRetry={() => void participantsQuery.refetch()}
+          ) : participantsQuery.error || participantOptions.length === 0 ? (
+            <EmptyState
+              action={
+                <Button
+                  onPress={() => void participantsQuery.refetch()}
+                  variant="secondary">
+                  Refresh
+                </Button>
+              }
+              badge="No data found"
+              compact
+              message={`No verified ${roleName.toLowerCase()} accounts are available yet.`}
+              title={`No verified ${roleName.toLowerCase()}s`}
+              variant="notFound"
             />
           ) : (
             <View style={styles.formStack}>
@@ -1055,7 +1186,13 @@ function BatchActionModal({
             Cancel
           </Button>
           <Button
-            disabled={participantOptions.length === 0}
+            disabled={
+              participantOptions.length === 0 ||
+              (mode === 'transfer' &&
+                actorRole === 'FARMER' &&
+                effectiveTargetRole === 'FACTORY' &&
+                !isLabApproved)
+            }
             iconRight={<ArrowRight color={Palette.white} size={15} />}
             loading={working}
             onPress={() => void submit()}
@@ -1265,6 +1402,10 @@ const styles = StyleSheet.create({
   },
   formStack: {
     gap: 16,
+  },
+  targetSection: {
+    marginBottom: 14,
+    gap: 10,
   },
   rowFields: {
     flexDirection: 'row',

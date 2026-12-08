@@ -19,6 +19,7 @@ import { z } from 'zod';
 
 import { factoryApi, getApiErrorMessage } from '@/api';
 import type { NativeUploadFile, Product } from '@/api/types';
+import { SegmentedTabs, SortBar, type SortOption } from '@/components/ListControls';
 import { PortalHeader } from '@/components/PortalHeader';
 import { ProductQrModal } from '@/components/ProductQrModal';
 import { SearchBar } from '@/components/SearchBar';
@@ -73,11 +74,18 @@ function makeProductDefaults(): ProductFormValues {
   };
 }
 
+const PRODUCT_SORTS: SortOption[] = [
+  { label: 'Newest', value: '-manufacture_date' },
+  { label: 'Oldest', value: 'manufacture_date' },
+  { label: 'Name A–Z', value: 'product_name' },
+];
+
 export default function FactoryProductsScreen() {
   const { notify } = useToast();
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
+  const [ordering, setOrdering] = useState('-manufacture_date');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [productImage, setProductImage] = useState<
@@ -86,12 +94,12 @@ export default function FactoryProductsScreen() {
   const [message, setMessage] = useState('');
 
   const productQuery = useQuery({
-    queryKey: ['factory', 'products'],
-    queryFn: factoryApi.products,
+    queryKey: ['factory', 'products', ordering],
+    queryFn: () => factoryApi.products({ ordering }),
   });
   const manufacturingQuery = useQuery({
     queryKey: ['factory', 'manufacturing'],
-    queryFn: factoryApi.manufacturingRecords,
+    queryFn: () => factoryApi.manufacturingRecords(),
   });
 
   const form = useForm<ProductFormValues>({
@@ -204,34 +212,69 @@ export default function FactoryProductsScreen() {
       manufacturingQuery.isFetching ? (
         <ProductsCatalogSkeleton />
       ) : error ? (
-        <ErrorState message={getApiErrorMessage(error)} onRetry={retryAll} />
+        <Card
+          subtitle="Finished products and verification QR codes"
+          title="Product catalog">
+          <EmptyState
+            action={
+              <Button onPress={retryAll} variant="secondary">
+                Refresh
+              </Button>
+            }
+            badge="No data found"
+            message="No finished products are available to display right now."
+            title="No products available"
+            variant="product"
+          />
+        </Card>
       ) : (
         <>
           <StatGrid>
             <StatCard
               icon={<Package color={Palette.forest} size={15} />}
               label="Finished products"
+              onPress={() => setShowCreate(false)}
               value={productQuery.data?.count ?? 0}
             />
             <StatCard
               icon={<QrCode color={Palette.forest} size={15} />}
               label="QR codes ready"
-              value={allProducts.filter((p) => Boolean(p.qr_code_image)).length}
+              onPress={() => setShowCreate(false)}
+              value={
+                allProducts.filter((p) =>
+                  Boolean(p.verification_url || p.qr_reference),
+                ).length
+              }
             />
             <StatCard
               icon={<Factory color={Palette.forest} size={15} />}
               label="Completed runs"
+              onPress={() => router.push('/(factory)/(tabs)/manufacturing')}
               value={completedRecords.length}
             />
             <StatCard
               icon={<ClipboardCheck color={Palette.forest} size={15} />}
               label="Batches linked"
+              onPress={() => setShowCreate(false)}
               value={allProducts.reduce(
                 (total, p) => total + p.source_batches.length,
                 0,
               )}
             />
           </StatGrid>
+
+          <SegmentedTabs
+            onChange={(tab) => setShowCreate(tab === 'create')}
+            tabs={[
+              {
+                label: 'Product catalog',
+                value: 'catalog',
+                count: productQuery.data?.count ?? allProducts.length,
+              },
+              { label: 'Create product', value: 'create' },
+            ]}
+            value={showCreate ? 'create' : 'catalog'}
+          />
 
           {showCreate ? (
             <Card
@@ -245,8 +288,20 @@ export default function FactoryProductsScreen() {
 
               {completedRecords.length === 0 ? (
                 <EmptyState
+                  action={
+                    <Button
+                      onPress={() =>
+                        router.push('/(factory)/(tabs)/manufacturing')
+                      }
+                      variant="secondary">
+                      Open manufacturing
+                    </Button>
+                  }
+                  badge="No completed runs"
+                  compact
                   message="Complete a manufacturing run before creating a finished product."
                   title="No completed manufacturing runs"
+                  variant="manufacturing"
                 />
               ) : (
                 <View style={styles.formStack}>
@@ -433,26 +488,47 @@ export default function FactoryProductsScreen() {
                 </View>
               )}
             </Card>
-          ) : null}
+          ) : (
+            <>
+              <SearchBar
+                onChangeText={setSearch}
+                onSubmit={() => undefined}
+                placeholder="Search product, batch, or code…"
+                value={search}
+              />
 
-          <SearchBar
-            onChangeText={setSearch}
-            onSubmit={() => undefined}
-            placeholder="Search product, batch, or code…"
-            value={search}
-          />
+              <SortBar
+                onChange={setOrdering}
+                options={PRODUCT_SORTS}
+                value={ordering}
+              />
 
-          <Card
-            subtitle={`${productQuery.data?.count ?? 0} records · Tap a product for full details`}
-            title="Product catalog">
+              <Card
+                subtitle={`${productQuery.data?.count ?? 0} records · Tap a product for full details`}
+                title="Product catalog">
             {products.length === 0 ? (
               <EmptyState
+                action={
+                  search ? (
+                    <Button onPress={() => setSearch('')} variant="secondary">
+                      Clear search
+                    </Button>
+                  ) : !showCreate ? (
+                    <Button
+                      iconLeft={<Plus color={Palette.white} size={15} />}
+                      onPress={() => setShowCreate(true)}>
+                      Create new product
+                    </Button>
+                  ) : undefined
+                }
+                badge={search ? 'No data found' : 'Catalog empty'}
                 message={
                   search
-                    ? 'Try another search.'
-                    : 'Create a product from a completed manufacturing run.'
+                    ? `No products matched "${search}". Try another keyword or clear search.`
+                    : 'Create a finished product from a completed manufacturing run.'
                 }
                 title="No products found"
+                variant={search ? 'search' : 'product'}
               />
             ) : (
               <View style={styles.list}>
@@ -493,7 +569,9 @@ export default function FactoryProductsScreen() {
                       <View style={styles.qrRow}>
                         <StatusBadge
                           value={
-                            product.qr_code_image ? 'VERIFIED' : 'Unavailable'
+                            product.verification_url || product.qr_reference
+                              ? 'VERIFIED'
+                              : 'Unavailable'
                           }
                         />
                         <ChevronRight color={Palette.forest} size={16} />
@@ -512,6 +590,8 @@ export default function FactoryProductsScreen() {
               </View>
             )}
           </Card>
+            </>
+          )}
         </>
       )}
 

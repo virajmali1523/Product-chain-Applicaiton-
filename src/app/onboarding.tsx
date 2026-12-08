@@ -12,6 +12,7 @@ import { useToast } from '@/components/ToastProvider';
 import {
   Button,
   ConfirmDialog,
+  EmptyState,
   ErrorState,
   FormField,
   OnboardingFormSkeleton,
@@ -53,9 +54,13 @@ export default function OnboardingScreen() {
   const role: Role = user?.role ?? 'FARMER';
   const [confirmSignOut, setConfirmSignOut] = useState(false);
 
-  const roleFields = useMemo(
+  const allRoleFields = useMemo(
     () => (role === 'ADMIN' ? [] : (ROLE_PROFILE_FIELDS[role] ?? [])),
     [role],
+  );
+  const roleFields = useMemo(
+    () => allRoleFields.filter((field) => !isPhoneField(field.name)),
+    [allRoleFields],
   );
 
   const onboardingQuery = useQuery({
@@ -104,9 +109,18 @@ export default function OnboardingScreen() {
   if (onboardingQuery.error) {
     return (
       <ScreenLayout header={<DetailHeader title="Business Profile Setup" />}>
-        <ErrorState
-          message={getApiErrorMessage(onboardingQuery.error)}
-          onRetry={() => void onboardingQuery.refetch()}
+        <EmptyState
+          action={
+            <Button
+              onPress={() => void onboardingQuery.refetch()}
+              variant="secondary">
+              Refresh
+            </Button>
+          }
+          badge="No data found"
+          message="Onboarding details could not be loaded right now."
+          title="Setup details unavailable"
+          variant="notFound"
         />
       </ScreenLayout>
     );
@@ -119,10 +133,12 @@ export default function OnboardingScreen() {
   return (
     <>
       <OnboardingForm
+        allRoleFields={allRoleFields}
         initialValues={buildInitialValues(role, user.name, prefillSource)}
         isResubmitting={isResubmitting}
         key={formKey}
         onRequestSignOut={() => setConfirmSignOut(true)}
+        registeredPhone={user.phone_number}
         role={role}
         roleFields={roleFields}
       />
@@ -145,17 +161,21 @@ export default function OnboardingScreen() {
 }
 
 function OnboardingForm({
+  allRoleFields,
   role,
   roleFields,
   initialValues,
   isResubmitting,
   onRequestSignOut,
+  registeredPhone,
 }: {
+  allRoleFields: RoleProfileField[];
   role: Role;
   roleFields: RoleProfileField[];
   initialValues: Record<string, string>;
   isResubmitting: boolean;
   onRequestSignOut: () => void;
+  registeredPhone?: string;
 }) {
   const queryClient = useQueryClient();
   const { notify } = useToast();
@@ -172,6 +192,14 @@ function OnboardingForm({
     try {
       const data: Record<string, string | number | null> = {};
       const nextErrors: Record<string, string> = {};
+      const cleanAccountPhone = registeredPhone
+        ? normalizePrefillPhone(registeredPhone)
+        : '';
+      allRoleFields.forEach(({ name }) => {
+        if (isPhoneField(name) && cleanAccountPhone) {
+          data[name] = cleanAccountPhone;
+        }
+      });
       roleFields.forEach(({ name, label, required }) => {
         const value = profileValues[name]?.trim() ?? '';
         if (required && !value) {

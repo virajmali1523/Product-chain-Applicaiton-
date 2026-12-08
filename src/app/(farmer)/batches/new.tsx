@@ -11,7 +11,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
@@ -30,6 +30,7 @@ import {
   SwitchField,
 } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
+import { getGrantedDeviceLocation } from '@/utils/deviceLocation';
 import { imageAssetToUpload } from '@/utils/media';
 
 const batchSchema = z.object({
@@ -139,6 +140,35 @@ export default function RegisterBatchScreen() {
     onError: (error) => setMessage(getApiErrorMessage(error)),
   });
 
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const resolved = await getGrantedDeviceLocation();
+      if (!active || !resolved) return;
+      if (!form.getValues('latitude')) {
+        form.setValue('latitude', resolved.latitude);
+      }
+      if (!form.getValues('longitude')) {
+        form.setValue('longitude', resolved.longitude);
+      }
+      if (!form.getValues('collection_address') && resolved.address) {
+        form.setValue('collection_address', resolved.address);
+      }
+      if (!form.getValues('village') && resolved.village) {
+        form.setValue('village', resolved.village);
+      }
+      if (!form.getValues('district') && resolved.district) {
+        form.setValue('district', resolved.district);
+      }
+      if (!form.getValues('state') && resolved.state) {
+        form.setValue('state', resolved.state);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [form]);
+
   const fillGpsCoordinates = async () => {
     setLocating(true);
     setMessage('');
@@ -148,14 +178,34 @@ export default function RegisterBatchScreen() {
         notify('Location permission denied.', 'error');
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({});
-      form.setValue('latitude', pos.coords.latitude.toFixed(6), {
-        shouldValidate: true,
-      });
-      form.setValue('longitude', pos.coords.longitude.toFixed(6), {
-        shouldValidate: true,
-      });
-      notify('GPS coordinates captured.');
+      const resolved = await getGrantedDeviceLocation();
+      if (!resolved) {
+        const pos = await Location.getCurrentPositionAsync({});
+        form.setValue('latitude', pos.coords.latitude.toFixed(6), {
+          shouldValidate: true,
+        });
+        form.setValue('longitude', pos.coords.longitude.toFixed(6), {
+          shouldValidate: true,
+        });
+      } else {
+        form.setValue('latitude', resolved.latitude, { shouldValidate: true });
+        form.setValue('longitude', resolved.longitude, { shouldValidate: true });
+        if (!form.getValues('collection_address') && resolved.address) {
+          form.setValue('collection_address', resolved.address, {
+            shouldValidate: true,
+          });
+        }
+        if (!form.getValues('village') && resolved.village) {
+          form.setValue('village', resolved.village, { shouldValidate: true });
+        }
+        if (!form.getValues('district') && resolved.district) {
+          form.setValue('district', resolved.district, { shouldValidate: true });
+        }
+        if (!form.getValues('state') && resolved.state) {
+          form.setValue('state', resolved.state, { shouldValidate: true });
+        }
+      }
+      notify('GPS location captured.');
     } catch (error) {
       notify(getApiErrorMessage(error), 'error');
     } finally {

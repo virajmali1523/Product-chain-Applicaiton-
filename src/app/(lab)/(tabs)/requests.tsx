@@ -3,30 +3,39 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { getApiErrorMessage, labApi } from '@/api';
+import { labApi } from '@/api';
 import { LabTestCard } from '@/components/LabTestCard';
+import { SortBar, type SortOption } from '@/components/ListControls';
 import { PortalHeader } from '@/components/PortalHeader';
 import { PaginationBar, SearchBar } from '@/components/SearchBar';
 import {
+  Button,
   Card,
   EmptyState,
-  ErrorState,
   ListSkeleton,
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
 import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
+const LAB_SORTS: SortOption[] = [
+  { label: 'Newest', value: '-created_at' },
+  { label: 'Oldest', value: 'created_at' },
+  { label: 'Test date', value: '-test_date' },
+];
+
 export default function LabRequestsScreen() {
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
+  const [ordering, setOrdering] = useState('-created_at');
   const [page, setPage] = useState(1);
 
   const query = useQuery({
-    queryKey: ['lab', 'requests', appliedSearch, page],
+    queryKey: ['lab', 'requests', appliedSearch, ordering, page],
     queryFn: () =>
       labApi.requests({
         page,
+        ordering,
         search: appliedSearch || undefined,
       }),
   });
@@ -67,20 +76,47 @@ export default function LabRequestsScreen() {
         value={searchInput}
       />
 
+      <SortBar
+        onChange={(next) => {
+          setPage(1);
+          setOrdering(next);
+        }}
+        options={LAB_SORTS}
+        value={ordering}
+      />
+
       <Card
         subtitle={`${query.data?.count ?? 0} records`}
         title="Assigned requests">
         {query.isLoading || query.isFetching ? (
           <ListSkeleton variant="lab" />
-        ) : query.error ? (
-          <ErrorState
-            message={getApiErrorMessage(query.error)}
-            onRetry={() => void query.refetch()}
-          />
-        ) : tests.length === 0 ? (
+        ) : query.error || tests.length === 0 ? (
           <EmptyState
-            message="Assigned requests will appear when a participant submits a batch for testing."
-            title="No test requests found"
+            action={
+              appliedSearch ? (
+                <Button
+                  onPress={() => {
+                    setSearchInput('');
+                    setAppliedSearch('');
+                    setPage(1);
+                  }}
+                  variant="secondary">
+                  Clear search
+                </Button>
+              ) : (
+                <Button onPress={() => void query.refetch()} variant="secondary">
+                  Refresh queue
+                </Button>
+              )
+            }
+            badge={appliedSearch || query.error ? 'No data found' : 'Queue clear'}
+            message={
+              appliedSearch
+                ? `No test requests matched "${appliedSearch}".`
+                : 'Assigned requests will appear when a participant submits a batch for testing.'
+            }
+            title={appliedSearch ? 'No matching test requests' : 'No test requests found'}
+            variant={appliedSearch ? 'search' : 'lab'}
           />
         ) : (
           <View style={styles.list}>

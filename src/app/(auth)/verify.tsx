@@ -10,10 +10,22 @@ import { Button, ErrorState, FormField, InlineSuccess } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 
 export default function VerifyOtpScreen() {
-  const params = useLocalSearchParams<{ email?: string }>();
+  const params = useLocalSearchParams<{
+    email?: string;
+    unverified?: string;
+    timedOut?: string;
+  }>();
   const [email, setEmail] = useState(params.email ?? '');
   const [otp, setOtp] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(() => {
+    if (params.timedOut === '1') {
+      return 'Registration took longer than expected, but your account may have been created. Enter the 6-digit code from your email or request a new one.';
+    }
+    if (params.unverified === '1') {
+      return 'Your email address is not verified yet. Enter the 6-digit code sent to your inbox or tap Resend code.';
+    }
+    return '';
+  });
   const [isError, setIsError] = useState(false);
   const [working, setWorking] = useState(false);
   const [cooldown, setCooldown] = useState(0);

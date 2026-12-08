@@ -32,10 +32,15 @@ export function PortalHeader({ portalTitle }: { portalTitle: string }) {
           <QrCode color={Palette.forest} size={18} />
         </Pressable>
         <Pressable
-          accessibilityLabel="Account profile"
+          accessibilityLabel={
+            user?.profile_edit
+              ? 'Account profile (edit pending admin review)'
+              : 'Account profile'
+          }
           onPress={() => router.push('/profile')}
           style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}>
           <Text style={styles.avatarText}>{getInitials(user?.name)}</Text>
+          {user?.profile_edit ? <View style={styles.pendingDot} /> : null}
         </Pressable>
       </View>
     </View>
@@ -110,6 +115,17 @@ const styles = StyleSheet.create({
     color: Palette.forest,
     fontSize: 12,
     fontWeight: '700',
+  },
+  pendingDot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Palette.amber,
+    borderWidth: 1.5,
+    borderColor: Palette.paper,
   },
   pressed: {
     opacity: 0.78,

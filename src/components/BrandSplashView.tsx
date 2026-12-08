@@ -1,7 +1,17 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Palette } from '@/constants/theme';
@@ -18,6 +28,33 @@ export function BrandSplashView({
   label?: string;
 }) {
   const insets = useSafeAreaInsets();
+  const entrance = useSharedValue(0);
+  const pulse = useSharedValue(0);
+
+  useEffect(() => {
+    entrance.value = withTiming(1, {
+      duration: 340,
+      easing: Easing.out(Easing.cubic),
+    });
+    pulse.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 1100, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      false,
+    );
+  }, [entrance, pulse]);
+
+  const heroMotion = useAnimatedStyle(() => ({
+    opacity: entrance.value,
+    transform: [{ scale: interpolate(entrance.value, [0, 1], [0.95, 1]) }],
+  }));
+
+  const glowMotion = useAnimatedStyle(() => ({
+    opacity: interpolate(pulse.value, [0, 1], [0.16, 0.36]),
+    transform: [{ scale: interpolate(pulse.value, [0, 1], [0.94, 1.14]) }],
+  }));
 
   return (
     <LinearGradient
@@ -33,9 +70,9 @@ export function BrandSplashView({
       ]}>
       <StatusBar style="light" />
 
-      <View style={styles.center}>
+      <Animated.View style={[styles.center, heroMotion]}>
         <View style={styles.iconFrame}>
-          <View style={styles.glow} />
+          <Animated.View style={[styles.glow, glowMotion]} />
           <Image
             accessibilityLabel="MoolTrace app icon"
             contentFit="contain"
@@ -48,7 +85,7 @@ export function BrandSplashView({
           <Text style={styles.title}>MoolTrace</Text>
           <Text style={styles.subtitle}>Botanical Traceability</Text>
         </View>
-      </View>
+      </Animated.View>
 
       <View style={styles.footer}>
         <ActivityIndicator color="#9DE0B5" size="small" />

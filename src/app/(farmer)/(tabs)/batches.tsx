@@ -4,15 +4,15 @@ import { Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { farmerApi, getApiErrorMessage } from '@/api';
+import { farmerApi } from '@/api';
 import { BatchCard } from '@/components/BatchCard';
+import { SortBar, type SortOption } from '@/components/ListControls';
 import { PortalHeader } from '@/components/PortalHeader';
 import { PaginationBar, SearchBar } from '@/components/SearchBar';
 import {
   Button,
   Card,
   EmptyState,
-  ErrorState,
   ListSkeleton,
   PageHeader,
   ScreenLayout,
@@ -20,16 +20,24 @@ import {
 import { Palette } from '@/constants/theme';
 import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
+const BATCH_SORTS: SortOption[] = [
+  { label: 'Newest', value: '-created_at' },
+  { label: 'Oldest', value: 'created_at' },
+  { label: 'Herb A–Z', value: 'herb_name' },
+];
+
 export default function FarmerBatchesScreen() {
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
+  const [ordering, setOrdering] = useState('-created_at');
   const [page, setPage] = useState(1);
 
   const query = useQuery({
-    queryKey: ['farmer', 'batches', appliedSearch, page],
+    queryKey: ['farmer', 'batches', appliedSearch, ordering, page],
     queryFn: () =>
       farmerApi.batches({
         search: appliedSearch || undefined,
+        ordering,
         page,
       }),
   });
@@ -78,6 +86,15 @@ export default function FarmerBatchesScreen() {
         value={searchInput}
       />
 
+      <SortBar
+        onChange={(next) => {
+          setPage(1);
+          setOrdering(next);
+        }}
+        options={BATCH_SORTS}
+        value={ordering}
+      />
+
       <Card
         subtitle={
           query.data
@@ -87,15 +104,41 @@ export default function FarmerBatchesScreen() {
         title="Batch register">
         {query.isLoading || query.isFetching ? (
           <ListSkeleton />
-        ) : query.error ? (
-          <ErrorState
-            message={getApiErrorMessage(query.error)}
-            onRetry={() => void query.refetch()}
-          />
-        ) : batches.length === 0 ? (
+        ) : query.error || batches.length === 0 ? (
           <EmptyState
-            message="Try another search or register a new batch."
-            title="No matching batches"
+            action={
+              appliedSearch ? (
+                <Button
+                  onPress={() => {
+                    setSearchInput('');
+                    setAppliedSearch('');
+                    setPage(1);
+                  }}
+                  variant="secondary">
+                  Clear search
+                </Button>
+              ) : query.error ? (
+                <Button
+                  onPress={() => void query.refetch()}
+                  variant="secondary">
+                  Refresh
+                </Button>
+              ) : (
+                <Button
+                  iconLeft={<Plus color={Palette.white} size={15} />}
+                  onPress={() => router.push('/(farmer)/batches/new')}>
+                  Register batch
+                </Button>
+              )
+            }
+            badge={appliedSearch || query.error ? 'No data found' : 'No records yet'}
+            message={
+              appliedSearch
+                ? `No batches matched "${appliedSearch}". Try another keyword or clear your search.`
+                : 'Register your first herb harvest batch to begin traceability tracking.'
+            }
+            title={appliedSearch ? 'No matching batches' : 'No batches registered yet'}
+            variant={appliedSearch ? 'search' : 'batch'}
           />
         ) : (
           <View style={styles.list}>

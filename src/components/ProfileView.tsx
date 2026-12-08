@@ -17,8 +17,10 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  EmptyState,
   ErrorState,
   FormField,
+  InlineNotice,
   InlineSuccess,
   ModalSafeView,
   PageHeader,
@@ -39,6 +41,25 @@ import {
 
 type ProfileValues = Record<string, string>;
 
+const changePasswordSchema = z
+  .object({
+    current_password: z
+      .string()
+      .min(1, 'Enter your current password.'),
+    new_password: z
+      .string()
+      .min(8, 'New password must be at least 8 characters.'),
+    confirm_password: z
+      .string()
+      .min(8, 'Confirm your new password.'),
+  })
+  .refine((val) => val.new_password === val.confirm_password, {
+    message: 'Passwords do not match.',
+    path: ['confirm_password'],
+  });
+
+type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
+
 const resetPasswordSchema = z
   .object({
     otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
@@ -56,14 +77,15 @@ const resetPasswordSchema = z
 
 type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
-/** Account Profile view with fixed header/footer, password reset modal, and sign-out guard. */
+/** Account Profile view with fixed header/footer, password change modal, and sign-out guard. */
 export function ProfileView({ showBack = false }: { showBack?: boolean }) {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshProfile } = useAuth();
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const role: Role = user?.role ?? 'ADMIN';
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [editNotice, setEditNotice] = useState('');
 
   const fields = useMemo(
     () => (role === 'ADMIN' ? [] : (ROLE_PROFILE_FIELDS[role] ?? [])),
@@ -102,9 +124,16 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
     queryFn: () => profileApi.get(role),
     enabled: Boolean(user && user.role !== 'ADMIN'),
   });
+  const authProfileQuery = useQuery({
+    queryKey: ['auth', 'profile'],
+    queryFn: authApi.profile,
+    enabled: Boolean(user && user.role !== 'ADMIN'),
+  });
 
   useFocusRefetch(() => {
     void query.refetch();
+    void authProfileQuery.refetch();
+    void refreshProfile();
   }, Boolean(user && user.role !== 'ADMIN'));
 
   const form = useForm<ProfileValues>({
@@ -136,8 +165,21 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
         ),
       ),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['profile'] });
-      notify('Profile information saved.');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['profile'] }),
+        queryClient.invalidateQueries({ queryKey: ['auth', 'profile'] }),
+        queryClient.invalidateQueries({ queryKey: ['auth', 'onboarding'] }),
+        refreshProfile(),
+      ]);
+      if (query.data?.verification_status === 'VERIFIED') {
+        const msg =
+          'Profile edits submitted for admin approval. Your verified account remains active.';
+        setEditNotice(msg);
+        notify(msg);
+      } else {
+        setEditNotice('');
+        notify('Profile information saved.');
+      }
     },
   });
 
@@ -151,6 +193,9 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
 
   const rawStatus = query.data?.verification_status;
   const profileStatus = typeof rawStatus === 'string' ? rawStatus : null;
+  const isProfileEditPending = Boolean(
+    authProfileQuery.data?.profile_edit ?? user.profile_edit,
+  );
 
   return (
     <>
@@ -178,8 +223,12 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
           ) : undefined
         }
         inTabs={!showBack}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isRefetching}>
+        onRefresh={() => {
+          void query.refetch();
+          void authProfileQuery.refetch();
+          void refreshProfile();
+        }}
+        refreshing={query.isRefetching || authProfileQuery.isRefetching}>
         <PageHeader
           description="Keep your contact and organization information current. Verification status is managed by administrators."
           eyebrow="Account settings"
@@ -189,9 +238,16 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
         {query.isLoading || query.isFetching ? (
           <ProfileSkeleton />
         ) : query.error ? (
-          <ErrorState
-            message={getApiErrorMessage(query.error)}
-            onRetry={() => void query.refetch()}
+          <EmptyState
+            action={
+              <Button onPress={() => void query.refetch()} variant="secondary">
+                Refresh
+              </Button>
+            }
+            badge="No data found"
+            message="No business profile details are available to display right now."
+            title="Profile data unavailable"
+            variant="notFound"
           />
         ) : (
           <>
@@ -212,16 +268,36 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
                     </Text>
                   </View>
                 </View>
-                <StatusBadge value={profileStatus ?? 'Unknown'} />
+                <View style={styles.badgeStack}>
+                  <StatusBadge value={profileStatus ?? 'Unknown'} />
+                  {isProfileEditPending ? (
+                    <StatusBadge value="Edit Pending" />
+                  ) : null}
+                </View>
               </View>
             </Card>
 
+            {isProfileEditPending ? (
+              <InlineNotice>
+                Profile edit pending admin approval. Proposed changes are queued
+                in review while your verified account stays active with current
+                live details.
+              </InlineNotice>
+            ) : null}
+
+            {editNotice && !isProfileEditPending ? (
+              <InlineSuccess>{editNotice}</InlineSuccess>
+            ) : null}
             {mutation.error ? (
               <ErrorState message={getApiErrorMessage(mutation.error)} />
             ) : null}
 
             <Card
-              subtitle="Update the editable details for your verified organization."
+              subtitle={
+                profileStatus === 'VERIFIED'
+                  ? 'Submitted edits are reviewed by Admin without blocking your active verified portal.'
+                  : 'Update the editable details for your organization.'
+              }
               title="Business profile">
               <View style={styles.formStack}>
                 {fields.map(
@@ -257,7 +333,7 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
             </Card>
 
             <Card
-              subtitle="Update your password using a verification code sent to your email."
+              subtitle="Update your account password anytime or reset via email verification code."
               title="Password & security">
               <Button
                 fullWidth
@@ -311,16 +387,43 @@ function ChangePasswordModal({
   onClose: () => void;
 }) {
   const { notify } = useToast();
+  const [useOtpFallback, setUseOtpFallback] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  const form = useForm<ResetPasswordValues>({
+  const directForm = useForm<ChangePasswordValues>({
+    resolver: zodResolver(changePasswordSchema),
+    defaultValues: {
+      current_password: '',
+      new_password: '',
+      confirm_password: '',
+    },
+  });
+
+  const otpForm = useForm<ResetPasswordValues>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { otp: '', new_password: '', confirm_password: '' },
   });
+
+  const submitDirectPassword = async (values: ChangePasswordValues) => {
+    setSubmitting(true);
+    setErrorMessage('');
+    try {
+      const response = await authApi.changePassword({
+        current_password: values.current_password,
+        new_password: values.new_password,
+      });
+      notify(response.detail || 'Password updated successfully.');
+      onClose();
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const requestCode = async () => {
     setSendingCode(true);
@@ -384,50 +487,38 @@ function ChangePasswordModal({
           {errorMessage ? <ErrorState message={errorMessage} /> : null}
           {successMessage ? <InlineSuccess>{successMessage}</InlineSuccess> : null}
 
-          {!codeSent ? (
+          {!useOtpFallback ? (
             <Card
-              subtitle="We will send a 6-digit verification code to your registered email before updating your password."
-              title="Verify your identity">
-              <Button
-                fullWidth
-                iconRight={<Mail color={Palette.white} size={16} />}
-                loading={sendingCode}
-                onPress={() => void requestCode()}>
-                {sendingCode ? 'Sending code…' : 'Send verification code'}
-              </Button>
-            </Card>
-          ) : (
-            <Card
-              subtitle="Enter the 6-digit code from your email and choose a new password."
-              title="Set new password">
+              subtitle="Enter your current password and choose a new password (at least 8 characters)."
+              title="Update account password">
               <View style={styles.formStack}>
                 <Controller
-                  control={form.control}
-                  name="otp"
+                  control={directForm.control}
+                  name="current_password"
                   render={({ field: { onChange, onBlur, value } }) => (
                     <FormField
-                      error={form.formState.errors.otp?.message}
-                      keyboardType="number-pad"
-                      label="Verification code"
-                      maxLength={6}
-                      onBlur={onBlur}
-                      onChangeText={(text) =>
-                        onChange(text.replace(/\D/g, '').slice(0, 6))
+                      autoCapitalize="none"
+                      error={
+                        directForm.formState.errors.current_password?.message
                       }
-                      placeholder="000000"
+                      label="Current password"
+                      onBlur={onBlur}
+                      onChangeText={onChange}
+                      placeholder="Enter current password"
                       required
+                      secureTextEntry
                       value={value}
                     />
                   )}
                 />
 
                 <Controller
-                  control={form.control}
+                  control={directForm.control}
                   name="new_password"
                   render={({ field: { onChange, onBlur, value } }) => (
                     <FormField
                       autoCapitalize="none"
-                      error={form.formState.errors.new_password?.message}
+                      error={directForm.formState.errors.new_password?.message}
                       label="New password"
                       onBlur={onBlur}
                       onChangeText={onChange}
@@ -440,12 +531,14 @@ function ChangePasswordModal({
                 />
 
                 <Controller
-                  control={form.control}
+                  control={directForm.control}
                   name="confirm_password"
                   render={({ field: { onChange, onBlur, value } }) => (
                     <FormField
                       autoCapitalize="none"
-                      error={form.formState.errors.confirm_password?.message}
+                      error={
+                        directForm.formState.errors.confirm_password?.message
+                      }
                       label="Confirm new password"
                       onBlur={onBlur}
                       onChangeText={onChange}
@@ -462,7 +555,116 @@ function ChangePasswordModal({
                   iconLeft={<ShieldCheck color={Palette.white} size={16} />}
                   loading={submitting}
                   onPress={() =>
-                    void form.handleSubmit((vals) => submitNewPassword(vals))()
+                    void directForm.handleSubmit((vals) =>
+                      submitDirectPassword(vals),
+                    )()
+                  }>
+                  {submitting ? 'Updating…' : 'Update password'}
+                </Button>
+
+                <Button
+                  fullWidth
+                  onPress={() => {
+                    setErrorMessage('');
+                    setSuccessMessage('');
+                    setUseOtpFallback(true);
+                  }}
+                  variant="secondary">
+                  Forgot current password? Reset via email code
+                </Button>
+              </View>
+            </Card>
+          ) : !codeSent ? (
+            <Card
+              subtitle="We will send a 6-digit verification code to your registered email before updating your password."
+              title="Verify your identity">
+              <View style={styles.formStack}>
+                <Button
+                  fullWidth
+                  iconRight={<Mail color={Palette.white} size={16} />}
+                  loading={sendingCode}
+                  onPress={() => void requestCode()}>
+                  {sendingCode ? 'Sending code…' : 'Send verification code'}
+                </Button>
+                <Button
+                  fullWidth
+                  onPress={() => {
+                    setErrorMessage('');
+                    setSuccessMessage('');
+                    setUseOtpFallback(false);
+                  }}
+                  variant="secondary">
+                  Back to current password
+                </Button>
+              </View>
+            </Card>
+          ) : (
+            <Card
+              subtitle="Enter the 6-digit code from your email and choose a new password."
+              title="Set new password">
+              <View style={styles.formStack}>
+                <Controller
+                  control={otpForm.control}
+                  name="otp"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <FormField
+                      error={otpForm.formState.errors.otp?.message}
+                      keyboardType="number-pad"
+                      label="Verification code"
+                      maxLength={6}
+                      onBlur={onBlur}
+                      onChangeText={(text) =>
+                        onChange(text.replace(/\D/g, '').slice(0, 6))
+                      }
+                      placeholder="000000"
+                      required
+                      value={value}
+                    />
+                  )}
+                />
+
+                <Controller
+                  control={otpForm.control}
+                  name="new_password"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <FormField
+                      autoCapitalize="none"
+                      error={otpForm.formState.errors.new_password?.message}
+                      label="New password"
+                      onBlur={onBlur}
+                      onChangeText={onChange}
+                      placeholder="At least 8 characters"
+                      required
+                      secureTextEntry
+                      value={value}
+                    />
+                  )}
+                />
+
+                <Controller
+                  control={otpForm.control}
+                  name="confirm_password"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <FormField
+                      autoCapitalize="none"
+                      error={otpForm.formState.errors.confirm_password?.message}
+                      label="Confirm new password"
+                      onBlur={onBlur}
+                      onChangeText={onChange}
+                      placeholder="Re-enter new password"
+                      required
+                      secureTextEntry
+                      value={value}
+                    />
+                  )}
+                />
+
+                <Button
+                  fullWidth
+                  iconLeft={<ShieldCheck color={Palette.white} size={16} />}
+                  loading={submitting}
+                  onPress={() =>
+                    void otpForm.handleSubmit((vals) => submitNewPassword(vals))()
                   }>
                   {submitting ? 'Updating…' : 'Update password'}
                 </Button>
@@ -498,6 +700,11 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 3,
+  },
+  badgeStack: {
+    alignItems: 'flex-end',
+    gap: 4,
+    flexShrink: 0,
   },
   summaryName: {
     color: Palette.forest,

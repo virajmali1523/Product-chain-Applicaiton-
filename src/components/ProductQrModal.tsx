@@ -1,15 +1,15 @@
 import * as Clipboard from 'expo-clipboard';
-import { Image } from 'expo-image';
 import { ArrowDownToLine, Copy, QrCode, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type Svg from 'react-native-svg';
 
 import { getApiErrorMessage } from '@/api';
 import type { Product } from '@/api/types';
+import { QrCodeView, exportQrPng } from '@/components/QrCodeView';
 import { useToast } from '@/components/ToastProvider';
 import {
   Button,
-  EmptyState,
   ErrorState,
   FormField,
   KeyValueRow,
@@ -17,10 +17,9 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
-import { downloadProtectedAsset } from '@/utils/download';
 import { getPublicVerificationUrl } from '@/utils/format';
 
-/** Modal sheet displaying a finished product's QR code, verification link, and share actions. */
+/** Modal sheet displaying a finished product's client-side QR code, verification link, and share actions. */
 export function ProductQrModal({
   product,
   onClose,
@@ -31,11 +30,14 @@ export function ProductQrModal({
   onRegenerate: () => Promise<void>;
 }) {
   const { notify } = useToast();
+  const svgRef = useRef<Svg | null>(null);
   const [message, setMessage] = useState('');
   const [regenerating, setRegenerating] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
-  const verificationUrl = getPublicVerificationUrl(product.qr_reference);
+  const verificationUrl =
+    product.verification_url?.trim() ||
+    getPublicVerificationUrl(product.qr_reference);
 
   const copyUrl = async () => {
     try {
@@ -50,11 +52,11 @@ export function ProductQrModal({
     setDownloading(true);
     setMessage('');
     try {
-      await downloadProtectedAsset(
-        `/api/products/${encodeURIComponent(product.product_id)}/assets/qr/`,
-        `${product.batch_number}-qr.png`,
-        'image/png',
-      );
+      await exportQrPng({
+        value: verificationUrl,
+        fileName: `${product.batch_number}-qr.png`,
+        svgRef,
+      });
     } catch (error) {
       setMessage(getApiErrorMessage(error));
     } finally {
@@ -95,18 +97,7 @@ export function ProductQrModal({
 
         <ScrollView contentContainerStyle={styles.body} style={styles.safe}>
           <View style={styles.qrPreviewWrap}>
-            {product.qr_code_image ? (
-              <Image
-                contentFit="contain"
-                source={{ uri: product.qr_code_image }}
-                style={styles.qrImage}
-              />
-            ) : (
-              <EmptyState
-                message="QR code image is not available yet."
-                title="QR unavailable"
-              />
-            )}
+            <QrCodeView ref={svgRef} size={200} value={verificationUrl} />
             <StatusBadge value={product.status} />
           </View>
 

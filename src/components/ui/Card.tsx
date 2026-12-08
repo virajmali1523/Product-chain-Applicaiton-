@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
   Platform,
   StyleSheet,
@@ -7,6 +7,13 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { Palette, Radii } from '@/constants/theme';
 
@@ -19,6 +26,7 @@ export interface CardProps {
   contentStyle?: StyleProp<ViewStyle>;
   noPadding?: boolean;
   glass?: boolean;
+  animated?: boolean;
 }
 
 /** Elevated surface card with 16px radius and optional frosted glass tint. */
@@ -31,9 +39,32 @@ export function Card({
   contentStyle,
   noPadding = false,
   glass = false,
+  animated = true,
 }: CardProps) {
+  const entrance = useSharedValue(animated ? 0 : 1);
+
+  useEffect(() => {
+    if (animated) {
+      entrance.value = withTiming(1, {
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+      });
+    }
+  }, [animated, entrance]);
+
+  const motionStyle = useAnimatedStyle(() => ({
+    opacity: entrance.value,
+    transform: [{ translateY: interpolate(entrance.value, [0, 1], [6, 0]) }],
+  }));
+
   return (
-    <View style={[styles.card, glass && styles.glassCard, style]}>
+    <Animated.View
+      style={[
+        styles.card,
+        glass && styles.glassCard,
+        animated && motionStyle,
+        style,
+      ]}>
       {(title || actions) && (
         <View style={styles.header}>
           <View style={styles.headerText}>
@@ -44,7 +75,7 @@ export function Card({
         </View>
       )}
       <View style={[!noPadding && styles.body, contentStyle]}>{children}</View>
-    </View>
+    </Animated.View>
   );
 }
 

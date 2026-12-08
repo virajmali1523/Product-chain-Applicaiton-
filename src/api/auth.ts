@@ -14,10 +14,21 @@ export const authApi = {
   register: async (input: {
     name: string;
     email: string;
-    phone_number?: string;
+    phone_number: string;
     password: string;
     role: string;
-  }) => (await api.post<ApiDetail>('/api/auth/register/', input)).data,
+  }) =>
+    (
+      await api.post<ApiDetail>('/api/auth/register/', input, {
+        timeout: 60_000,
+      })
+    ).data,
+
+  changePassword: async (input: {
+    current_password: string;
+    new_password: string;
+  }) =>
+    (await api.post<ApiDetail>('/api/auth/change-password/', input)).data,
 
   verifyOtp: async (email: string, otp: string) =>
     (await api.post<ApiDetail>('/api/auth/verify-otp/', { email, otp })).data,

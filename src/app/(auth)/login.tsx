@@ -44,11 +44,31 @@ export default function LoginScreen() {
     setErrorMessage('');
     try {
       const user = await login(values.email.trim(), values.password);
+      if (!user.is_email_verified) {
+        router.replace({
+          pathname: '/(auth)/verify',
+          params: {
+            email: user.email || values.email.trim().toLowerCase(),
+            unverified: '1',
+          },
+        });
+        return;
+      }
       if (user.role === 'ADMIN') {
         router.replace('/admin');
         return;
       }
       const status = await authApi.onboarding();
+      if (status.next_step === 'VERIFY_EMAIL') {
+        router.replace({
+          pathname: '/(auth)/verify',
+          params: {
+            email: user.email || values.email.trim().toLowerCase(),
+            unverified: '1',
+          },
+        });
+        return;
+      }
       router.replace(routeAfterLogin(status.next_step, user.role) as never);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error));

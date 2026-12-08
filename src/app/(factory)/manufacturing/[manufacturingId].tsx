@@ -12,7 +12,6 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorState,
   KeyValueRow,
   ManufacturingDetailSkeleton,
   PageHeader,
@@ -34,7 +33,7 @@ export default function ManufacturingDetailScreen() {
 
   const recordsQuery = useQuery({
     queryKey: ['factory', 'manufacturing'],
-    queryFn: factoryApi.manufacturingRecords,
+    queryFn: () => factoryApi.manufacturingRecords(),
   });
 
   useFocusRefetch(() => {
@@ -101,15 +100,23 @@ export default function ManufacturingDetailScreen() {
         refreshing={recordsQuery.isRefetching}>
         {recordsQuery.isLoading || recordsQuery.isFetching ? (
           <ManufacturingDetailSkeleton />
-        ) : recordsQuery.error ? (
-          <ErrorState
-            message={getApiErrorMessage(recordsQuery.error)}
-            onRetry={() => void recordsQuery.refetch()}
-          />
-        ) : !record ? (
+        ) : recordsQuery.error || !record ? (
           <EmptyState
+            action={
+              <Button
+                onPress={() =>
+                  recordsQuery.error
+                    ? void recordsQuery.refetch()
+                    : router.back()
+                }
+                variant="secondary">
+                {recordsQuery.error ? 'Refresh' : 'Go back'}
+              </Button>
+            }
+            badge="No data found"
             message="The requested manufacturing record could not be found."
             title="Run not found"
+            variant="notFound"
           />
         ) : (
           <>
@@ -174,8 +181,11 @@ export default function ManufacturingDetailScreen() {
               title="Process parameters">
               {paramEntries.length === 0 ? (
                 <EmptyState
+                  badge="No parameters"
+                  compact
                   message="No additional process parameters were recorded for this run."
                   title="No process parameters"
+                  variant="manufacturing"
                 />
               ) : (
                 paramEntries.map(([key, value], idx) => (
@@ -194,8 +204,11 @@ export default function ManufacturingDetailScreen() {
               title="Linked input batches">
               {record.input_batches.length === 0 ? (
                 <EmptyState
+                  badge="No data found"
+                  compact
                   message="No input batches linked."
                   title="No inputs"
+                  variant="batch"
                 />
               ) : (
                 <View style={styles.inputList}>

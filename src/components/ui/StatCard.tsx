@@ -1,12 +1,21 @@
-import { Children, type ReactNode } from 'react';
+import { Children, useEffect, type ReactNode } from 'react';
 import {
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { Palette, Radii } from '@/constants/theme';
 
@@ -15,13 +24,21 @@ export interface StatCardProps {
   value: string | number;
   icon: ReactNode;
   caption?: string;
+  onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
-/** Compact, top-aligned frosted KPI card with tabular numerals for role dashboards. */
-export function StatCard({ label, value, icon, caption, style }: StatCardProps) {
-  return (
-    <View style={[styles.card, style]}>
+/** Compact, top-aligned frosted KPI card with tabular numerals and optional navigation press action. */
+export function StatCard({
+  label,
+  value,
+  icon,
+  caption,
+  onPress,
+  style,
+}: StatCardProps) {
+  const inner = (
+    <>
       <View style={styles.topRow}>
         <Text style={styles.label} numberOfLines={2}>
           {label}
@@ -36,7 +53,55 @@ export function StatCard({ label, value, icon, caption, style }: StatCardProps) 
           {caption}
         </Text>
       ) : null}
-    </View>
+    </>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.card,
+          pressed && styles.pressed,
+          style,
+        ]}>
+        {inner}
+      </Pressable>
+    );
+  }
+
+  return <View style={[styles.card, style]}>{inner}</View>;
+}
+
+function AnimatedStatCell({
+  index,
+  children,
+}: {
+  index: number;
+  children: ReactNode;
+}) {
+  const entrance = useSharedValue(0);
+
+  useEffect(() => {
+    entrance.value = withDelay(
+      index * 45,
+      withTiming(1, {
+        duration: 260,
+        easing: Easing.out(Easing.cubic),
+      }),
+    );
+  }, [entrance, index]);
+
+  const motionStyle = useAnimatedStyle(() => ({
+    opacity: entrance.value,
+    transform: [{ translateY: interpolate(entrance.value, [0, 1], [8, 0]) }],
+  }));
+
+  return (
+    <Animated.View style={[styles.cell, motionStyle]}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -62,9 +127,9 @@ export function StatGrid({
       {rows.map((row, rowIndex) => (
         <View key={rowIndex} style={styles.row}>
           {row.map((item, colIndex) => (
-            <View key={colIndex} style={styles.cell}>
+            <AnimatedStatCell index={rowIndex * 2 + colIndex} key={colIndex}>
               {item}
-            </View>
+            </AnimatedStatCell>
           ))}
           {row.length === 1 ? <View style={styles.cell} /> : null}
         </View>
@@ -104,6 +169,11 @@ const styles = StyleSheet.create({
           shadowRadius: 10,
         }
       : null),
+  },
+  pressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.98 }],
+    borderColor: Palette.sage,
   },
   topRow: {
     flexDirection: 'row',

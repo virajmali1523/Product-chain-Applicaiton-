@@ -3,31 +3,51 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { getApiErrorMessage, labApi } from '@/api';
+import { labApi } from '@/api';
 import { LabTestCard } from '@/components/LabTestCard';
+import { SortBar, type SortOption } from '@/components/ListControls';
 import { PortalHeader } from '@/components/PortalHeader';
-import { PaginationBar } from '@/components/SearchBar';
+import { PaginationBar, SearchBar } from '@/components/SearchBar';
 import {
+  Button,
   Card,
   EmptyState,
-  ErrorState,
   ListSkeleton,
   PageHeader,
   ScreenLayout,
 } from '@/components/ui';
 import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 
+const HISTORY_SORTS: SortOption[] = [
+  { label: 'Newest', value: '-test_date' },
+  { label: 'Oldest', value: 'test_date' },
+  { label: 'Created', value: '-created_at' },
+];
+
 export default function LabHistoryScreen() {
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [ordering, setOrdering] = useState('-test_date');
   const [page, setPage] = useState(1);
 
   const query = useQuery({
-    queryKey: ['lab', 'history', page],
-    queryFn: () => labApi.history({ page }),
+    queryKey: ['lab', 'history', appliedSearch, ordering, page],
+    queryFn: () =>
+      labApi.history({
+        page,
+        ordering,
+        search: appliedSearch || undefined,
+      }),
   });
 
   useFocusRefetch(() => {
     void query.refetch();
   });
+
+  const applySearch = () => {
+    setPage(1);
+    setAppliedSearch(searchInput.trim());
+  };
 
   const tests = query.data?.results ?? [];
 
@@ -43,20 +63,66 @@ export default function LabHistoryScreen() {
         title="Test history"
       />
 
+      <SearchBar
+        onChangeText={(text) => {
+          setSearchInput(text);
+          if (!text.trim() && appliedSearch) {
+            setPage(1);
+            setAppliedSearch('');
+          }
+        }}
+        onSubmit={applySearch}
+        placeholder="Batch ID, herb, or test type…"
+        value={searchInput}
+      />
+
+      <SortBar
+        onChange={(next) => {
+          setPage(1);
+          setOrdering(next);
+        }}
+        options={HISTORY_SORTS}
+        value={ordering}
+      />
+
       <Card
         subtitle={`${query.data?.count ?? 0} records`}
         title="Laboratory test history">
         {query.isLoading || query.isFetching ? (
           <ListSkeleton variant="lab" />
-        ) : query.error ? (
-          <ErrorState
-            message={getApiErrorMessage(query.error)}
-            onRetry={() => void query.refetch()}
-          />
-        ) : tests.length === 0 ? (
+        ) : query.error || tests.length === 0 ? (
           <EmptyState
-            message="Completed and rejected laboratory tests will appear here."
+            action={
+              appliedSearch ? (
+                <Button
+                  onPress={() => {
+                    setSearchInput('');
+                    setAppliedSearch('');
+                    setPage(1);
+                  }}
+                  variant="secondary">
+                  Clear search
+                </Button>
+              ) : (
+                <Button
+                  onPress={() =>
+                    query.error
+                      ? void query.refetch()
+                      : router.push('/(lab)/(tabs)/requests')
+                  }
+                  variant="secondary">
+                  {query.error ? 'Refresh' : 'View assigned requests'}
+                </Button>
+              )
+            }
+            badge={appliedSearch || query.error ? 'No data found' : 'No history'}
+            message={
+              appliedSearch
+                ? `No laboratory test history matched "${appliedSearch}".`
+                : 'Completed and rejected laboratory tests will appear here.'
+            }
             title="No test history"
+            variant={appliedSearch ? 'search' : 'history'}
           />
         ) : (
           <View style={styles.list}>

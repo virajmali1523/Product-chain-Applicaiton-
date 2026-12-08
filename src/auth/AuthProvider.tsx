@@ -27,6 +27,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   reloadSession: () => Promise<void>;
+  refreshProfile: () => Promise<User | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -63,6 +64,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    const tokens = await readTokens();
+    if (!tokens) return null;
+    try {
+      const profile = await authApi.profile();
+      setUser(profile);
+      return profile;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     void fetchSessionProfile().then((result) => {
@@ -87,6 +100,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const response = await authApi.login(email, password);
+    if (!response.user.is_email_verified) {
+      await clearTokens();
+      setUser(null);
+      setSessionNonce((n) => n + 1);
+      setSessionError(null);
+      return response.user;
+    }
     await writeTokens(response.tokens);
     setUser(response.user);
     setSessionNonce((n) => n + 1);
@@ -120,8 +140,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       reloadSession,
+      refreshProfile,
     }),
-    [user, ready, sessionError, sessionNonce, login, logout, reloadSession],
+    [
+      user,
+      ready,
+      sessionError,
+      sessionNonce,
+      login,
+      logout,
+      reloadSession,
+      refreshProfile,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

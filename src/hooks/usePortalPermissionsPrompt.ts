@@ -1,10 +1,15 @@
 import { Camera } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import {
+  getPermissionsAsync as getNotificationPermissionsAsync,
+  requestPermissionsAsync as requestNotificationPermissionsAsync,
+} from 'expo-notifications';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { ensureDownloadNotificationChannels } from '@/utils/downloadNotifications';
 
 const promptedLoginSessions = new Set<string>();
 
@@ -26,11 +31,26 @@ const REQUIRED_PERMISSION_STEPS: PermissionCheckStep[] = [
     get: () => Location.getForegroundPermissionsAsync(),
     request: () => Location.requestForegroundPermissionsAsync(),
   },
+  {
+    get: async () => {
+      await ensureDownloadNotificationChannels();
+      return getNotificationPermissionsAsync();
+    },
+    request: () =>
+      requestNotificationPermissionsAsync({
+        ios: {
+          allowAlert: true,
+          allowBadge: true,
+          allowSound: true,
+        },
+      }),
+  },
 ];
 
 /**
- * Requests required native app permissions (Camera, Photo Library, Foreground Location)
- * sequentially once per authenticated login session when landing on a portal home screen.
+ * Requests required native app permissions (Camera, Photo Library, Foreground Location,
+ * and Notifications) sequentially once per authenticated login session when landing on a
+ * portal home screen.
  */
 export function usePortalPermissionsPrompt() {
   const { ready, user, sessionNonce } = useAuth();

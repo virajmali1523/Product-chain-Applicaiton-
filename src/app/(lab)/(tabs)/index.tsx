@@ -9,14 +9,14 @@ import {
 } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { getApiErrorMessage, labApi } from '@/api';
+import { labApi } from '@/api';
 import { LabTestCard } from '@/components/LabTestCard';
 import { PortalHeader } from '@/components/PortalHeader';
 import {
+  Button,
   Card,
   DashboardSkeleton,
   EmptyState,
-  ErrorState,
   PageHeader,
   ScreenLayout,
   StatCard,
@@ -69,28 +69,46 @@ export default function LabDashboardScreen() {
       {isLoading ? (
         <DashboardSkeleton cardVariant="lab" sectionCount={1} />
       ) : error ? (
-        <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
+        <Card
+          subtitle="Assigned samples and laboratory testing queue"
+          title="Quality testing overview">
+          <EmptyState
+            action={
+              <Button onPress={retry} variant="secondary">
+                Refresh
+              </Button>
+            }
+            badge="No data found"
+            message="No laboratory records are available to display right now."
+            title="No test requests available"
+            variant="lab"
+          />
+        </Card>
       ) : (
         <>
           <StatGrid>
             <StatCard
               icon={<ClipboardList color={Palette.forest} size={15} />}
               label="Pending tests"
+              onPress={() => router.push('/(lab)/(tabs)/requests')}
               value={counts?.pending ?? 0}
             />
             <StatCard
               icon={<Beaker color={Palette.forest} size={15} />}
               label="Under testing"
+              onPress={() => router.push('/(lab)/(tabs)/requests')}
               value={counts?.under_testing ?? 0}
             />
             <StatCard
               icon={<CheckCircle2 color={Palette.forest} size={15} />}
               label="Approved"
+              onPress={() => router.push('/(lab)/(tabs)/history')}
               value={counts?.approved ?? 0}
             />
             <StatCard
               icon={<CircleAlert color={Palette.forest} size={15} />}
               label="Rejected"
+              onPress={() => router.push('/(lab)/(tabs)/history')}
               value={counts?.rejected ?? 0}
             />
           </StatGrid>
@@ -108,8 +126,17 @@ export default function LabDashboardScreen() {
             title="Assigned test requests">
             {tests.length === 0 ? (
               <EmptyState
+                action={
+                  <Button
+                    onPress={() => router.push('/(lab)/(tabs)/requests')}
+                    variant="secondary">
+                    Open requests queue
+                  </Button>
+                }
+                badge="Queue clear"
                 message="Assigned requests will appear when a participant submits a batch for testing."
                 title="No test requests found"
+                variant="lab"
               />
             ) : (
               <View style={styles.list}>

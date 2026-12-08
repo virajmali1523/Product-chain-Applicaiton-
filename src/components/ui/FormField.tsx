@@ -14,7 +14,7 @@ import { Check, ChevronDown, Eye, EyeOff, X } from 'lucide-react-native';
 
 import { useNotifyInputFocused } from '@/components/KeyboardShell';
 import { Palette, Radii } from '@/constants/theme';
-import { FieldError } from './Feedback';
+import { EmptyState, FieldError } from './Feedback';
 import { ModalSafeView } from './ModalSafeView';
 
 export interface FormFieldProps extends TextInputProps {
@@ -125,6 +125,8 @@ export function SelectField({
   hint,
   required,
   disabled,
+  searchable = true,
+  searchPlaceholder = 'Search options…',
 }: {
   label: string;
   value: string;
@@ -135,9 +137,25 @@ export function SelectField({
   hint?: string;
   required?: boolean;
   disabled?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const selected = options.find((opt) => opt.value === value);
+  const cleanQuery = query.trim().toLowerCase();
+  const filteredOptions = cleanQuery
+    ? options.filter(
+        (opt) =>
+          opt.label.toLowerCase().includes(cleanQuery) ||
+          (opt.subtitle?.toLowerCase().includes(cleanQuery) ?? false),
+      )
+    : options;
+
+  const closeModal = () => {
+    setOpen(false);
+    setQuery('');
+  };
 
   return (
     <View style={styles.field}>
@@ -167,7 +185,7 @@ export function SelectField({
       <Modal
         animationType="slide"
         navigationBarTranslucent
-        onRequestClose={() => setOpen(false)}
+        onRequestClose={closeModal}
         presentationStyle="pageSheet"
         statusBarTranslucent
         visible={open}>
@@ -176,17 +194,41 @@ export function SelectField({
             <Text style={styles.modalTitle}>{label}</Text>
             <Pressable
               accessibilityLabel="Close picker"
-              onPress={() => setOpen(false)}
+              onPress={closeModal}
               style={styles.closeBtn}>
               <X color={Palette.ink} size={20} />
             </Pressable>
           </View>
+          {searchable ? (
+            <View style={styles.modalSearchWrap}>
+              <TextInput
+                autoCapitalize="none"
+                autoCorrect={false}
+                clearButtonMode="while-editing"
+                onChangeText={setQuery}
+                placeholder={searchPlaceholder}
+                placeholderTextColor="#9AA6B2"
+                style={styles.modalSearchInput}
+                value={query}
+              />
+            </View>
+          ) : null}
           <FlatList
             contentContainerStyle={styles.modalList}
-            data={options}
+            data={filteredOptions}
             keyExtractor={(item) => item.value}
             ListEmptyComponent={
-              <Text style={styles.emptyOptions}>No options available.</Text>
+              <EmptyState
+                badge="No data found"
+                compact
+                message={
+                  cleanQuery
+                    ? `No matches found for "${query}".`
+                    : 'Eligible options will appear here once records are ready.'
+                }
+                title="No options available"
+                variant="search"
+              />
             }
             renderItem={({ item }) => {
               const isSelected = item.value === value;
@@ -194,7 +236,7 @@ export function SelectField({
                 <Pressable
                   onPress={() => {
                     onSelect(item.value);
-                    setOpen(false);
+                    closeModal();
                   }}
                   style={[styles.optionRow, isSelected && styles.optionRowSelected]}>
                   <View style={styles.optionCopy}>
@@ -375,6 +417,23 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 24,
     gap: 8,
+  },
+  modalSearchWrap: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Palette.paper,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.borderLight,
+  },
+  modalSearchInput: {
+    backgroundColor: Palette.surfaceMuted,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    borderRadius: Radii.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: Palette.ink,
   },
   emptyOptions: {
     color: Palette.muted,

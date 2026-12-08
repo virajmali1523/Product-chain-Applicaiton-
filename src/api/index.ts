@@ -3,6 +3,7 @@ export {
   api,
   appendUploadFile,
   getApiErrorMessage,
+  isNotFoundError,
   onAuthExpired,
   subscribeSlowNetwork,
 } from './client';

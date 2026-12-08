@@ -17,11 +17,11 @@ import { PortalHeader } from '@/components/PortalHeader';
 import { useToast } from '@/components/ToastProvider';
 import { TransferCard } from '@/components/TransferCard';
 import {
+  Button,
   Card,
   ConfirmDialog,
   DashboardSkeleton,
   EmptyState,
-  ErrorState,
   PageHeader,
   ScreenLayout,
   StatCard,
@@ -45,19 +45,19 @@ export default function FactoryDashboardScreen() {
   });
   const incoming = useQuery({
     queryKey: ['factory', 'incoming'],
-    queryFn: factoryApi.pendingTransfers,
+    queryFn: () => factoryApi.pendingTransfers(),
   });
   const inventory = useQuery({
     queryKey: ['factory', 'inventory'],
-    queryFn: factoryApi.availableBatches,
+    queryFn: () => factoryApi.availableBatches(),
   });
   const records = useQuery({
     queryKey: ['factory', 'manufacturing'],
-    queryFn: factoryApi.manufacturingRecords,
+    queryFn: () => factoryApi.manufacturingRecords(),
   });
   const products = useQuery({
     queryKey: ['factory', 'products'],
-    queryFn: factoryApi.products,
+    queryFn: () => factoryApi.products(),
   });
 
   const queries = [dashboard, incoming, inventory, records, products];
@@ -103,28 +103,46 @@ export default function FactoryDashboardScreen() {
             sectionCount={2}
           />
         ) : error ? (
-          <ErrorState message={getApiErrorMessage(error)} onRetry={retry} />
+          <Card
+            subtitle="Incoming deliveries, input inventory, and manufacturing runs"
+            title="Factory overview">
+            <EmptyState
+              action={
+                <Button onPress={retry} variant="secondary">
+                  Refresh
+                </Button>
+              }
+              badge="No data found"
+              message="No factory operations data is available to display right now."
+              title="No factory data available"
+              variant="manufacturing"
+            />
+          </Card>
         ) : (
           <>
             <StatGrid>
               <StatCard
                 icon={<Truck color={Palette.forest} size={15} />}
                 label="Incoming transfers"
+                onPress={() => router.push('/(factory)/(tabs)/incoming')}
                 value={incoming.data?.count ?? 0}
               />
               <StatCard
                 icon={<Boxes color={Palette.forest} size={15} />}
                 label="Available inputs"
+                onPress={() => router.push('/(factory)/(tabs)/inventory')}
                 value={inventory.data?.count ?? 0}
               />
               <StatCard
                 icon={<Factory color={Palette.forest} size={15} />}
                 label="Manufacturing runs"
+                onPress={() => router.push('/(factory)/(tabs)/manufacturing')}
                 value={dashboard.data?.manufacturing_records ?? 0}
               />
               <StatCard
                 icon={<PackageCheck color={Palette.forest} size={15} />}
                 label="Products"
+                onPress={() => router.push('/(factory)/(tabs)/products')}
                 value={products.data?.count ?? 0}
               />
             </StatGrid>
@@ -142,8 +160,17 @@ export default function FactoryDashboardScreen() {
               title="Pending incoming batches">
               {incomingEvents.length === 0 ? (
                 <EmptyState
+                  action={
+                    <Button
+                      onPress={() => router.push('/(factory)/(tabs)/incoming')}
+                      variant="secondary">
+                      Open incoming queue
+                    </Button>
+                  }
+                  badge="Queue clear"
                   message="A batch appears here after a Collector initiates a transfer to your account."
                   title="No incoming batches"
+                  variant="transfer"
                 />
               ) : (
                 <View style={styles.list}>
@@ -182,8 +209,17 @@ export default function FactoryDashboardScreen() {
               title="Recent manufacturing activity">
               {manufacturingList.length === 0 ? (
                 <EmptyState
+                  action={
+                    <Button
+                      onPress={() => router.push('/(factory)/(tabs)/manufacturing')}
+                      variant="secondary">
+                      Open manufacturing
+                    </Button>
+                  }
+                  badge="No runs yet"
                   message="Create a manufacturing record after receiving eligible raw-material batches."
                   title="No manufacturing records"
+                  variant="manufacturing"
                 />
               ) : (
                 <View style={styles.list}>

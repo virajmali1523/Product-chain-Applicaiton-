@@ -31,12 +31,28 @@ export const factoryApi = {
   dashboard: async () =>
     (await api.get<DashboardCounts>('/api/factories/dashboard/')).data,
 
-  availableBatches: async () =>
-    (await api.get<ApiPage<HerbBatch>>('/api/factories/available-batches/')).data,
+  availableBatches: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
+    (
+      await api.get<ApiPage<HerbBatch>>('/api/factories/available-batches/', {
+        params,
+      })
+    ).data,
 
-  pendingTransfers: async () =>
-    (await api.get<ApiPage<TransferEvent>>('/api/collectors/transfer/pending/'))
-      .data,
+  pendingTransfers: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
+    (
+      await api.get<ApiPage<TransferEvent>>(
+        '/api/collectors/transfer/pending/',
+        { params },
+      )
+    ).data,
 
   receiveTransfer: async (event_id: string, remarks = '') =>
     (
@@ -46,10 +62,15 @@ export const factoryApi = {
       })
     ).data,
 
-  manufacturingRecords: async () =>
+  manufacturingRecords: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) =>
     (
       await api.get<ApiPage<ManufacturingRecord>>(
         '/api/factories/manufacturing/list/',
+        { params },
       )
     ).data,
 
@@ -77,8 +98,11 @@ export const factoryApi = {
       )
     ).data,
 
-  products: async () =>
-    (await api.get<ApiPage<Product>>('/api/products/list/')).data,
+  products: async (params?: {
+    search?: string;
+    ordering?: string;
+    page?: number;
+  }) => (await api.get<ApiPage<Product>>('/api/products/list/', { params })).data,
 
   createProduct: async (input: {
     manufacturing_id: string;

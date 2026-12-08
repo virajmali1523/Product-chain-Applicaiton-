@@ -9,6 +9,7 @@ export interface User {
   is_active: boolean;
   is_email_verified: boolean;
   date_joined: string;
+  profile_edit?: boolean;
 }
 
 export interface Tokens {
@@ -76,6 +77,7 @@ export interface HerbBatch {
   created_at: string;
   farmer: number;
   current_owner: number;
+  current_owner_role?: Role;
 }
 
 export interface FieldEvidence {
@@ -130,6 +132,7 @@ export interface LabTest {
   result_summary: string;
   remarks: string;
   certificate_available: boolean;
+  certificate_url?: string | null;
   certificate_hash: string | null;
   measurements: LabMeasurement[];
   status: string;
@@ -199,6 +202,7 @@ export interface Product {
   total_quantity: string;
   unit: string;
   qr_reference: string;
+  verification_url?: string | null;
   status: string;
   product_image: string | null;
   qr_code_image: string | null;
@@ -216,9 +220,12 @@ export interface ProductVerification {
     product_name: string;
     product_type: string;
     manufacture_date: string;
+    expiry_date?: string | null;
     status: string;
     manufacturer_name: string;
     batch_number: string;
+    qr_reference?: string;
+    verification_url?: string | null;
     product_image_url: string | null;
     qr_code_url: string | null;
   };
@@ -227,6 +234,9 @@ export interface ProductVerification {
     process_description: string;
     output_quantity: string;
     unit: string;
+    facility_line?: string;
+    standard_operating_procedure?: string;
+    solvent_method?: string;
   };
   input_herb_batches: {
     batch_id: string;
@@ -240,15 +250,27 @@ export interface ProductVerification {
       state: string;
       collection_date: string;
     };
+    field_evidence?: FieldEvidence[];
     laboratory_test_status: string | null;
     certificate_available: boolean;
+    certificate_url?: string | null;
     laboratory_name: string | null;
+    test_type?: string | null;
+    test_date?: string | null;
+    test_result?: string | null;
+    result_summary?: string | null;
     lab_measurements: LabMeasurement[];
+    lab_reports?: LabTest[];
     transfer_history: {
       event_id: string;
       status: string;
       transfer_date: string;
       transfer_location: string;
+      from_name?: string;
+      from_role?: string;
+      to_name?: string;
+      to_role?: string;
+      remarks?: string;
     }[];
   }[];
 }
