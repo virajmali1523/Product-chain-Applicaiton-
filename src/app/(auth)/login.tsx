@@ -7,7 +7,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 
 import { authApi, getApiErrorMessage } from '@/api';
-import type { Role } from '@/api/types';
 import { roleHome, useAuth } from '@/auth/AuthProvider';
 import { AuthShell } from '@/components/AuthShell';
 import { useToast } from '@/components/ToastProvider';
@@ -22,12 +21,18 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 function routeAfterLogin(
-  nextStep: Awaited<ReturnType<typeof authApi.onboarding>>['next_step'],
-  role: Role,
+  status: Awaited<ReturnType<typeof authApi.onboarding>>,
+  user: Awaited<ReturnType<ReturnType<typeof useAuth>['login']>>,
 ) {
-  if (nextStep === 'CREATE_PROFILE') return '/onboarding';
-  if (nextStep === 'WAIT_FOR_APPROVAL') return '/pending';
-  return roleHome(role);
+  if (status.next_step === 'CREATE_PROFILE') return '/onboarding';
+  const isExistingVerifiedAccount =
+    Boolean(user.profile_edit) ||
+    Boolean(status.business_identity_approved) ||
+    status.role_profile_status === 'VERIFIED';
+  if (status.next_step === 'WAIT_FOR_APPROVAL' && !isExistingVerifiedAccount) {
+    return '/pending';
+  }
+  return roleHome(user.role);
 }
 
 export default function LoginScreen() {
@@ -75,7 +80,7 @@ export default function LoginScreen() {
         });
         return;
       }
-      router.replace(routeAfterLogin(status.next_step, user.role) as never);
+      router.replace(routeAfterLogin(status, user) as never);
     } catch (error) {
       notify(getApiErrorMessage(error), 'error', 'Sign in failed');
     } finally {

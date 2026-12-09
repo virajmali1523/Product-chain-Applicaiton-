@@ -1,7 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router } from 'expo-router';
-import { KeyRound, Leaf, LogOut, Mail, Save, ShieldCheck, X } from 'lucide-react-native';
+import {
+  AlertTriangle,
+  KeyRound,
+  Leaf,
+  LogOut,
+  Mail,
+  Save,
+  ShieldCheck,
+  X,
+} from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,7 +28,6 @@ import {
   ConfirmDialog,
   EmptyState,
   FormField,
-  InlineNotice,
   ModalSafeView,
   PageHeader,
   ProfileSkeleton,
@@ -161,17 +169,21 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
           Object.entries(values).map(([key, value]) => [key, value.trim()]),
         ),
       ),
-    onSuccess: async () => {
+    onSuccess: async (updatedProfile) => {
+      queryClient.setQueryData(['profile', user?.role], updatedProfile);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['profile'] }),
         queryClient.invalidateQueries({ queryKey: ['auth', 'profile'] }),
         queryClient.invalidateQueries({ queryKey: ['auth', 'onboarding'] }),
         refreshProfile(),
       ]);
-      if (query.data?.verification_status === 'VERIFIED') {
-        const msg =
-          'Profile edits submitted for admin approval. Your verified account remains active.';
-        notify(msg);
+      if (
+        updatedProfile?.verification_status === 'VERIFIED' ||
+        query.data?.verification_status === 'VERIFIED'
+      ) {
+        notify(
+          'Profile edits submitted for admin approval. Your verified account remains active.',
+        );
       } else {
         notify('Profile information saved.');
       }
@@ -189,9 +201,9 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
 
   const rawStatus = query.data?.verification_status;
   const profileStatus = typeof rawStatus === 'string' ? rawStatus : null;
-  const isProfileEditPending = Boolean(
-    authProfileQuery.data?.profile_edit ?? user.profile_edit,
-  );
+  const isProfileEditPending = authProfileQuery.data
+    ? Boolean(authProfileQuery.data.profile_edit)
+    : Boolean(user.profile_edit);
 
   return (
     <>
@@ -231,9 +243,9 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
           title="Account profile"
         />
 
-        {query.isLoading || query.isFetching ? (
+        {query.isLoading && !query.data ? (
           <ProfileSkeleton />
-        ) : query.error ? (
+        ) : query.error && !query.data ? (
           <EmptyState
             action={
               <Button onPress={() => void query.refetch()} variant="secondary">
@@ -274,11 +286,24 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
             </Card>
 
             {isProfileEditPending ? (
-              <InlineNotice>
-                Profile edit pending admin approval. Proposed changes are queued
-                in review while your verified account stays active with current
-                live details.
-              </InlineNotice>
+              <View style={styles.editWarningCard}>
+                <View style={styles.editWarningHeader}>
+                  <View style={styles.editWarningTitleRow}>
+                    <View style={styles.editWarningIconBox}>
+                      <AlertTriangle color="#B45309" size={16} />
+                    </View>
+                    <Text style={styles.editWarningTitle}>
+                      Profile edit pending admin approval
+                    </Text>
+                  </View>
+                  <StatusBadge value="Edit Pending" />
+                </View>
+                <Text style={styles.editWarningBody}>
+                  Your proposed profile changes are awaiting review. Your
+                  verified account stays active with your current live details
+                  until an administrator approves or rejects the edit.
+                </Text>
+              </View>
             ) : null}
 
             <Card
@@ -678,6 +703,48 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 4,
     flexShrink: 0,
+  },
+  editWarningCard: {
+    backgroundColor: '#FEF9C3',
+    borderWidth: 1,
+    borderColor: '#FACC15',
+    borderRadius: Radii.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 8,
+  },
+  editWarningHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  editWarningTitleRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  editWarningIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: Radii.sm,
+    backgroundColor: '#FEF08A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  editWarningTitle: {
+    flex: 1,
+    color: '#92400E',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  editWarningBody: {
+    color: '#854D0E',
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   summaryName: {
     color: Palette.forest,

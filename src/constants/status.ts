@@ -39,6 +39,7 @@ const STATUS_STYLE_MAP: Record<string, StatusStyle> = {
   pass: SUCCESS_TONE,
   ready: SUCCESS_TONE,
   pending: WARNING_TONE,
+  'edit-pending': WARNING_TONE,
   registered: WARNING_TONE,
   planned: WARNING_TONE,
   'under-testing': WARNING_TONE,

@@ -47,7 +47,8 @@ export default function IndexScreen() {
     return <Redirect href="/admin" />;
   }
 
-  const nextStep = onboardingQuery.data?.next_step;
+  const status = onboardingQuery.data;
+  const nextStep = status?.next_step;
   if (!user.is_email_verified || nextStep === 'VERIFY_EMAIL') {
     return (
       <Redirect
@@ -61,7 +62,12 @@ export default function IndexScreen() {
   if (nextStep === 'CREATE_PROFILE') {
     return <Redirect href="/onboarding" />;
   }
-  if (nextStep === 'WAIT_FOR_APPROVAL') {
+  const isExistingVerifiedAccount =
+    Boolean(user.profile_edit) ||
+    Boolean(status?.business_identity_approved) ||
+    status?.role_profile_status === 'VERIFIED';
+
+  if (nextStep === 'WAIT_FOR_APPROVAL' && !isExistingVerifiedAccount) {
     return <Redirect href="/pending" />;
   }
 

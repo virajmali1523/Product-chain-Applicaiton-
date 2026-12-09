@@ -1,5 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Check, Plus, Square, SquareCheck, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -25,6 +30,7 @@ import {
   EmptyState,
   FormField,
   FormWorkspaceSkeleton,
+  ListSkeleton,
   PageHeader,
   ScreenLayout,
   StatusBadge,
@@ -127,6 +133,7 @@ export default function FactoryManufacturingScreen() {
         search: appliedSearch || undefined,
         ordering,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const form = useForm<ManufacturingFormValues>({
@@ -247,12 +254,10 @@ export default function FactoryManufacturingScreen() {
           title="Manufacturing"
         />
 
-        {batchesQuery.isLoading ||
-        recordsQuery.isLoading ||
-        batchesQuery.isFetching ||
-        recordsQuery.isFetching ? (
+        {((batchesQuery.isLoading && !batchesQuery.data) ||
+          (recordsQuery.isLoading && !recordsQuery.data)) ? (
           <FormWorkspaceSkeleton recentVariant="batch" />
-        ) : error ? (
+        ) : !batchesQuery.data && !recordsQuery.data && error ? (
           <Card
             subtitle="Production runs and input batch records"
             title="Manufacturing records">
@@ -664,7 +669,9 @@ export default function FactoryManufacturingScreen() {
                 <Card
                   subtitle={`${recordsQuery.data?.count ?? 0} records · Tap a run for details`}
                   title="Manufacturing records">
-                  {records.length === 0 ? (
+                  {recordsQuery.isLoading || recordsQuery.isFetching ? (
+                    <ListSkeleton variant="batch" />
+                  ) : recordsQuery.error || records.length === 0 ? (
                     <EmptyState
                       action={
                         appliedSearch ? (

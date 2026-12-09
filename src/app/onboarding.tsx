@@ -80,13 +80,23 @@ export default function OnboardingScreen() {
   });
 
   useEffect(() => {
-    const step = onboardingQuery.data?.next_step;
-    if (step === 'READY') {
+    const data = onboardingQuery.data;
+    const step = data?.next_step;
+    const isExistingVerifiedAccount =
+      Boolean(user?.profile_edit) ||
+      Boolean(data?.business_identity_approved) ||
+      data?.role_profile_status === 'VERIFIED';
+    if (step === 'READY' || isExistingVerifiedAccount) {
       router.replace(roleHome(role) as never);
     } else if (step === 'WAIT_FOR_APPROVAL' && !isResubmitting) {
       router.replace('/pending');
     }
-  }, [isResubmitting, onboardingQuery.data?.next_step, role]);
+  }, [
+    isResubmitting,
+    onboardingQuery.data,
+    role,
+    user?.profile_edit,
+  ]);
 
   if (!user) {
     return <Redirect href="/(auth)/login" />;

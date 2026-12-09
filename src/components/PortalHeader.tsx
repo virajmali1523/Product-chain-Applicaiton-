@@ -4,11 +4,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { Palette, Radii } from '@/constants/theme';
+import { useFocusRefetch } from '@/hooks/useFocusRefetch';
 import { getInitials } from '@/utils/format';
 
 /** Standardized non-scrolling portal header with QR scan shortcut and Profile avatar. */
 export function PortalHeader({ portalTitle }: { portalTitle: string }) {
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
+
+  useFocusRefetch(() => {
+    void refreshProfile();
+  }, Boolean(user && user.role !== 'ADMIN'));
 
   return (
     <View style={styles.row}>

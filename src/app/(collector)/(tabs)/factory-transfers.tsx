@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ArrowRight, Boxes } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -20,6 +25,7 @@ import {
   EmptyState,
   FormField,
   FormWorkspaceSkeleton,
+  ListSkeleton,
   PageHeader,
   ScreenLayout,
   SelectField,
@@ -62,6 +68,7 @@ export default function CollectorFactoryTransferScreen() {
   const factories = useQuery({
     queryKey: ['participants', 'FACTORY', factorySearch],
     queryFn: () => participantsApi.list('FACTORY', factorySearch),
+    placeholderData: keepPreviousData,
   });
   const history = useQuery({
     queryKey: ['collector', 'history', historySearch, ordering],
@@ -70,6 +77,7 @@ export default function CollectorFactoryTransferScreen() {
         search: historySearch || undefined,
         ordering,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const availableBatches = batches.data?.results ?? [];
@@ -117,14 +125,14 @@ export default function CollectorFactoryTransferScreen() {
 
   useFocusRefetch(retryAll);
 
-  const isLoading =
-    batches.isLoading ||
-    factories.isLoading ||
-    history.isLoading ||
-    batches.isFetching ||
-    factories.isFetching ||
-    history.isFetching;
-  const error = batches.error ?? factories.error ?? history.error;
+  const isInitialLoading =
+    (batches.isLoading && !batches.data) ||
+    (factories.isLoading && !factories.data) ||
+    (history.isLoading && !history.data);
+  const error =
+    !batches.data && !factories.data && !history.data
+      ? (batches.error ?? factories.error ?? history.error)
+      : null;
 
   const batchOptions = availableBatches.map((b) => ({
     label: `${b.herb_name} · ${b.batch_id}`,
@@ -154,7 +162,7 @@ export default function CollectorFactoryTransferScreen() {
         title="Transfer to factory"
       />
 
-      {isLoading ? (
+      {isInitialLoading ? (
         <FormWorkspaceSkeleton recentVariant="transfer" />
       ) : error ? (
         <Card
@@ -302,7 +310,9 @@ export default function CollectorFactoryTransferScreen() {
               <Card
                 subtitle="Recent transfers associated with your account"
                 title="Transfer status & history">
-                {historyEvents.length === 0 ? (
+                {history.isLoading || history.isFetching ? (
+                  <ListSkeleton variant="transfer" />
+                ) : history.error || historyEvents.length === 0 ? (
                   <EmptyState
                     action={
                       historySearch ? (

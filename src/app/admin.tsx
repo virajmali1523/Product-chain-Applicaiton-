@@ -1,14 +1,20 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { ArrowLeft, ExternalLink, Leaf, LogOut } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  ExternalLink,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { API_BASE_URL } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { DetailHeader } from '@/components/DetailHeader';
-import { Button, Card, ConfirmDialog, ScreenLayout } from '@/components/ui';
-import { Palette, Radii } from '@/constants/theme';
+import { DashboardHeroBanner } from '@/components/dashboard';
+import { Button, ConfirmDialog, ScreenLayout } from '@/components/ui';
+import { Palette } from '@/constants/theme';
 
 export default function AdminEntryScreen() {
   const { user, logout } = useAuth();
@@ -19,47 +25,62 @@ export default function AdminEntryScreen() {
       <ScreenLayout
         header={<DetailHeader title="Administrator Access" />}>
         <View style={styles.wrap}>
-          <Card glass style={styles.card}>
-            <View style={styles.brandMark}>
-              <Leaf color={Palette.white} size={22} />
-            </View>
-            <Text style={styles.eyebrow}>Administrator portal</Text>
-            <Text style={styles.title}>Continue to the secure admin panel</Text>
-            <Text style={styles.description}>
-              Administrator sign-in uses the dedicated web administration
-              panel.
-              {user ? ` Currently signed in as ${user.email}.` : ''}
-            </Text>
+          <DashboardHeroBanner
+            actions={[
+              {
+                label: 'Open administrator panel',
+                icon: <ExternalLink color={Palette.forest} size={15} />,
+                onPress: () =>
+                  void WebBrowser.openBrowserAsync(`${API_BASE_URL}/panel/login/`),
+                variant: 'primary',
+              },
+            ]}
+            badge="Governance & compliance"
+            headline="MoolTrace Administration Console"
+            metrics={[
+              {
+                label: 'Participants',
+                value: 'KYC',
+                hint: 'Approvals & edits',
+              },
+              {
+                label: 'Quality',
+                value: 'Lab QA',
+                hint: 'CoA oversight',
+              },
+              {
+                label: 'Ledger',
+                value: 'Full',
+                hint: 'Batch audit trail',
+              },
+            ]}
+            rightIcon={<ShieldCheck color={Palette.white} size={18} />}
+            summary={
+              user
+                ? `Signed in as ${user.email}. Administrator governance runs in the dedicated secure web console.`
+                : 'Administrator sign-in uses the dedicated web administration panel.'
+            }
+          />
 
-            <View style={styles.actions}>
+          <View style={styles.secondaryActions}>
+            {user ? (
               <Button
                 fullWidth
-                iconRight={<ExternalLink color={Palette.white} size={16} />}
-                onPress={() =>
-                  void WebBrowser.openBrowserAsync(`${API_BASE_URL}/panel/login/`)
-                }>
-                Open administrator login
+                iconLeft={<LogOut color={Palette.red} size={16} />}
+                onPress={() => setConfirmSignOut(true)}
+                variant="danger">
+                Sign out
               </Button>
-
-              {user ? (
-                <Button
-                  fullWidth
-                  iconLeft={<LogOut color={Palette.red} size={16} />}
-                  onPress={() => setConfirmSignOut(true)}
-                  variant="danger">
-                  Sign out
-                </Button>
-              ) : (
-                <Button
-                  fullWidth
-                  iconLeft={<ArrowLeft color={Palette.ink} size={16} />}
-                  onPress={() => router.replace('/(auth)/login')}
-                  variant="secondary">
-                  Return to sign in
-                </Button>
-              )}
-            </View>
-          </Card>
+            ) : (
+              <Button
+                fullWidth
+                iconLeft={<ArrowLeft color={Palette.ink} size={16} />}
+                onPress={() => router.replace('/(auth)/login')}
+                variant="secondary">
+                Return to sign in
+              </Button>
+            )}
+          </View>
         </View>
       </ScreenLayout>
 
@@ -85,41 +106,9 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingVertical: 16,
+    gap: 14,
   },
-  card: {
-    padding: 4,
-  },
-  brandMark: {
-    width: 48,
-    height: 48,
-    borderRadius: Radii.md,
-    backgroundColor: Palette.forest,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  eyebrow: {
-    color: Palette.sage,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    marginBottom: 6,
-  },
-  title: {
-    color: Palette.forest,
-    fontSize: 22,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    marginBottom: 8,
-  },
-  description: {
-    color: Palette.muted,
-    fontSize: 13,
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  actions: {
-    gap: 12,
+  secondaryActions: {
+    gap: 10,
   },
 });

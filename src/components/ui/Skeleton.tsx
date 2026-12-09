@@ -305,7 +305,7 @@ export function SkeletonCard({
   );
 }
 
-/** Skeleton layout for role dashboards (2x2 KPI grid + 1 or 2 section cards). */
+/** Skeleton layout for role dashboards (hero banner + donut analytics + 2x2 KPI grid + section cards). */
 export function DashboardSkeleton({
   sectionCount = 1,
   cardVariant = 'batch',
@@ -319,6 +319,31 @@ export function DashboardSkeleton({
 
   return (
     <View style={styles.stack}>
+      <View style={styles.heroSkeletonCard}>
+        <View style={styles.rowBetween}>
+          <SkeletonBox borderRadius={Radii.full} height={24} width={132} />
+          <SkeletonBox borderRadius={Radii.md} height={32} width={32} />
+        </View>
+        <SkeletonBox height={22} width="76%" />
+        <SkeletonBox height={13} width="92%" />
+        <View style={styles.statRow}>
+          <SkeletonBox borderRadius={Radii.md} height={54} style={styles.col} width="30%" />
+          <SkeletonBox borderRadius={Radii.md} height={54} style={styles.col} width="30%" />
+          <SkeletonBox borderRadius={Radii.md} height={54} style={styles.col} width="30%" />
+        </View>
+      </View>
+
+      <SkeletonSectionCard titleWidth="48%" subtitleWidth="66%">
+        <View style={styles.heroThumbRow}>
+          <SkeletonBox borderRadius={68} height={136} width={136} />
+          <View style={styles.col}>
+            <SkeletonBox borderRadius={Radii.md} height={38} width="100%" />
+            <SkeletonBox borderRadius={Radii.md} height={38} width="100%" />
+            <SkeletonBox borderRadius={Radii.md} height={38} width="100%" />
+          </View>
+        </View>
+      </SkeletonSectionCard>
+
       <SkeletonStatGrid />
       <SkeletonSectionCard hasAction>
         <SkeletonCard variant={cardVariant} />

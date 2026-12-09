@@ -1,5 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -29,6 +34,7 @@ import {
   Card,
   EmptyState,
   FormField,
+  ListSkeleton,
   PageHeader,
   ProductsCatalogSkeleton,
   ScreenLayout,
@@ -94,6 +100,7 @@ export default function FactoryProductsScreen() {
   const productQuery = useQuery({
     queryKey: ['factory', 'products', ordering],
     queryFn: () => factoryApi.products({ ordering }),
+    placeholderData: keepPreviousData,
   });
   const manufacturingQuery = useQuery({
     queryKey: ['factory', 'manufacturing'],
@@ -180,7 +187,13 @@ export default function FactoryProductsScreen() {
 
   useFocusRefetch(retryAll);
 
-  const error = productQuery.error ?? manufacturingQuery.error;
+  const isInitialLoading =
+    (productQuery.isLoading && !productQuery.data) ||
+    (manufacturingQuery.isLoading && !manufacturingQuery.data);
+  const error =
+    !productQuery.data && !manufacturingQuery.data
+      ? (productQuery.error ?? manufacturingQuery.error)
+      : null;
   const allProducts = productQuery.data?.results ?? [];
 
   return (
@@ -190,23 +203,12 @@ export default function FactoryProductsScreen() {
       onRefresh={retryAll}
       refreshing={productQuery.isRefetching || manufacturingQuery.isRefetching}>
       <PageHeader
-        actions={
-          <Button
-            fullWidth
-            iconLeft={<Plus color={Palette.white} size={16} />}
-            onPress={() => setShowCreate((curr) => !curr)}>
-            {showCreate ? 'Close product form' : 'Create new product'}
-          </Button>
-        }
         description="Manage finished products, inspect details, and share verification QR codes."
         eyebrow="Finished catalog"
         title="Products & QR codes"
       />
 
-      {productQuery.isLoading ||
-      manufacturingQuery.isLoading ||
-      productQuery.isFetching ||
-      manufacturingQuery.isFetching ? (
+      {isInitialLoading ? (
         <ProductsCatalogSkeleton />
       ) : error ? (
         <Card
@@ -493,7 +495,9 @@ export default function FactoryProductsScreen() {
               <Card
                 subtitle={`${productQuery.data?.count ?? 0} records · Tap a product for full details`}
                 title="Product catalog">
-            {products.length === 0 ? (
+            {productQuery.isLoading || productQuery.isFetching ? (
+              <ListSkeleton variant="product" />
+            ) : productQuery.error || products.length === 0 ? (
               <EmptyState
                 action={
                   search ? (
