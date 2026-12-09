@@ -28,7 +28,6 @@ import {
   Button,
   Card,
   EmptyState,
-  ErrorState,
   FormField,
   PageHeader,
   ProductsCatalogSkeleton,
@@ -91,7 +90,6 @@ export default function FactoryProductsScreen() {
   const [productImage, setProductImage] = useState<
     { previewUri: string; upload: NativeUploadFile | File } | undefined
   >();
-  const [message, setMessage] = useState('');
 
   const productQuery = useQuery({
     queryKey: ['factory', 'products', ordering],
@@ -151,11 +149,10 @@ export default function FactoryProductsScreen() {
       form.reset(makeProductDefaults());
       setProductImage(undefined);
       setShowCreate(false);
-      setMessage('');
       setSelectedProduct(product);
       notify('Product created and QR code generated.');
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   const pickProductImage = async () => {
@@ -280,12 +277,6 @@ export default function FactoryProductsScreen() {
             <Card
               subtitle="Product quantity must fit within the selected completed manufacturing output."
               title="Create product record">
-              {message ? (
-                <View style={styles.errorWrap}>
-                  <ErrorState message={message} />
-                </View>
-              ) : null}
-
               {completedRecords.length === 0 ? (
                 <EmptyState
                   action={
@@ -461,10 +452,6 @@ export default function FactoryProductsScreen() {
                       />
                     ) : null}
                   </View>
-
-                  {create.error ? (
-                    <ErrorState message={getApiErrorMessage(create.error)} />
-                  ) : null}
 
                   <View style={styles.formActions}>
                     <Button

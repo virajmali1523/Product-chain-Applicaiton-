@@ -6,30 +6,27 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { authApi, getApiErrorMessage } from '@/api';
 import { AuthShell } from '@/components/AuthShell';
 import { DetailHeader } from '@/components/DetailHeader';
-import { Button, ErrorState, FormField, InlineSuccess } from '@/components/ui';
+import { useToast } from '@/components/ToastProvider';
+import { Button, FormField } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 
 export default function ForgotPasswordScreen() {
+  const { notify } = useToast();
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [sent, setSent] = useState(false);
   const [working, setWorking] = useState(false);
-  const [message, setMessage] = useState('');
-  const [isError, setIsError] = useState(false);
 
   const submitEmail = async () => {
     if (!email.trim()) return;
     setWorking(true);
-    setMessage('');
     try {
       const result = await authApi.forgotPassword(email.trim());
-      setMessage(result.detail);
-      setIsError(false);
+      notify(result.detail, 'success', 'Reset code sent');
       setSent(true);
     } catch (error) {
-      setMessage(getApiErrorMessage(error));
-      setIsError(true);
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setWorking(false);
     }
@@ -38,18 +35,15 @@ export default function ForgotPasswordScreen() {
   const submitReset = async () => {
     if (!email.trim() || otp.length !== 6 || newPassword.length < 8) return;
     setWorking(true);
-    setMessage('');
     try {
       const result = await authApi.resetPassword({
         email: email.trim(),
         otp,
         new_password: newPassword,
       });
-      setMessage(result.detail);
-      setIsError(false);
+      notify(result.detail, 'success', 'Password updated');
     } catch (error) {
-      setMessage(getApiErrorMessage(error));
-      setIsError(true);
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setWorking(false);
     }
@@ -95,14 +89,6 @@ export default function ForgotPasswordScreen() {
         )
       }
       title={sent ? 'Set a new password' : 'Reset your password'}>
-      {message ? (
-        isError ? (
-          <ErrorState message={message} />
-        ) : (
-          <InlineSuccess>{message}</InlineSuccess>
-        )
-      ) : null}
-
       {!sent ? (
         <FormField
           autoCapitalize="none"

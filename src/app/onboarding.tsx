@@ -13,7 +13,6 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
-  ErrorState,
   FormField,
   OnboardingFormSkeleton,
   ScreenLayout,
@@ -179,7 +178,6 @@ function OnboardingForm({
 }) {
   const queryClient = useQueryClient();
   const { notify } = useToast();
-  const [message, setMessage] = useState('');
   const [working, setWorking] = useState(false);
   const [profileValues, setProfileValues] =
     useState<Record<string, string>>(initialValues);
@@ -187,7 +185,6 @@ function OnboardingForm({
 
   const submitProfile = async () => {
     setWorking(true);
-    setMessage('');
     setFieldErrors({});
     try {
       const data: Record<string, string | number | null> = {};
@@ -229,7 +226,7 @@ function OnboardingForm({
       );
       router.replace('/pending');
     } catch (error) {
-      setMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setWorking(false);
     }
@@ -270,8 +267,6 @@ function OnboardingForm({
           ? 'Update your business profile'
           : 'Complete your business profile'
       }>
-      {message ? <ErrorState message={message} /> : null}
-
       {roleFields.map(
         ({ name, label, required, keyboardType, multiline, maxLength, placeholder }) => (
           <FormField

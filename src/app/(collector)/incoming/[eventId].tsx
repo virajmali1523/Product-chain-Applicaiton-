@@ -12,7 +12,6 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorState,
   FormField,
   KeyValueRow,
   PageHeader,
@@ -30,7 +29,6 @@ export default function CollectorIncomingDetailScreen() {
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [remarks, setRemarks] = useState('');
-  const [message, setMessage] = useState('');
   const [confirmReject, setConfirmReject] = useState(false);
 
   const pending = useQuery({
@@ -63,7 +61,7 @@ export default function CollectorIncomingDetailScreen() {
       );
       router.replace('/(collector)/(tabs)/incoming');
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   return (
@@ -77,12 +75,12 @@ export default function CollectorIncomingDetailScreen() {
                 iconLeft={<X color={Palette.red} size={15} />}
                 onPress={() => {
                   if (!remarks.trim()) {
-                    setMessage(
+                    notify(
                       'Please enter rejection remarks before rejecting this transfer.',
+                      'error',
                     );
                     return;
                   }
-                  setMessage('');
                   setConfirmReject(true);
                 }}
                 style={styles.rejectBtn}
@@ -197,7 +195,6 @@ export default function CollectorIncomingDetailScreen() {
                   placeholder="Enter remarks (required when rejecting)…"
                   value={remarks}
                 />
-                {message ? <ErrorState message={message} /> : null}
               </View>
             </Card>
           </>

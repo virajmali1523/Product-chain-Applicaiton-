@@ -18,7 +18,6 @@ import {
   Button,
   Card,
   EmptyState,
-  ErrorState,
   FormField,
   FormWorkspaceSkeleton,
   PageHeader,
@@ -43,7 +42,6 @@ export default function CollectorFactoryTransferScreen() {
   const [historySearchInput, setHistorySearchInput] = useState('');
   const [historySearch, setHistorySearch] = useState('');
   const [ordering, setOrdering] = useState('-transfer_date');
-  const [message, setMessage] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -104,12 +102,11 @@ export default function CollectorFactoryTransferScreen() {
       setFactoryId('');
       setLocation('');
       setRemarks('');
-      setMessage('');
       notify(
         'Factory transfer initiated. Custody updates after Factory receipt.',
       );
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   const retryAll = () => {
@@ -268,8 +265,6 @@ export default function CollectorFactoryTransferScreen() {
                     placeholder="Vehicle, seal, or packaging notes…"
                     value={remarks}
                   />
-
-                  {message ? <ErrorState message={message} /> : null}
 
                   <Button
                     disabled={

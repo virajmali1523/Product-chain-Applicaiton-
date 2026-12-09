@@ -7,10 +7,9 @@ import type Svg from 'react-native-svg';
 import { getApiErrorMessage } from '@/api';
 import type { Product } from '@/api/types';
 import { QrCodeView, exportQrPng } from '@/components/QrCodeView';
-import { useToast } from '@/components/ToastProvider';
+import { ToastViewport, useToast } from '@/components/ToastProvider';
 import {
   Button,
-  ErrorState,
   FormField,
   KeyValueRow,
   ModalSafeView,
@@ -31,7 +30,6 @@ export function ProductQrModal({
 }) {
   const { notify } = useToast();
   const svgRef = useRef<Svg | null>(null);
-  const [message, setMessage] = useState('');
   const [regenerating, setRegenerating] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -44,13 +42,12 @@ export function ProductQrModal({
       await Clipboard.setStringAsync(verificationUrl);
       notify('Verification link copied.');
     } catch (error) {
-      setMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     }
   };
 
   const downloadQr = async () => {
     setDownloading(true);
-    setMessage('');
     try {
       await exportQrPng({
         value: verificationUrl,
@@ -58,7 +55,7 @@ export function ProductQrModal({
         svgRef,
       });
     } catch (error) {
-      setMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setDownloading(false);
     }
@@ -66,11 +63,10 @@ export function ProductQrModal({
 
   const regenerate = async () => {
     setRegenerating(true);
-    setMessage('');
     try {
       await onRegenerate();
     } catch (error) {
-      setMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setRegenerating(false);
     }
@@ -132,8 +128,6 @@ export function ProductQrModal({
             </Button>
           </View>
 
-          {message ? <ErrorState message={message} /> : null}
-
           <Text style={styles.hint}>
             Public verification displays approved product and source-batch
             records. Lab certificates remain private.
@@ -158,6 +152,7 @@ export function ProductQrModal({
             {downloading ? 'Saving…' : 'Share PNG'}
           </Button>
         </View>
+        <ToastViewport bottomOffset={88} />
       </ModalSafeView>
     </Modal>
   );

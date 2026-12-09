@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Check, Plus, Square, SquareCheck, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
@@ -23,7 +23,6 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorState,
   FormField,
   FormWorkspaceSkeleton,
   PageHeader,
@@ -116,7 +115,6 @@ export default function FactoryManufacturingScreen() {
   const [cancelTarget, setCancelTarget] = useState<ManufacturingRecord | null>(
     null,
   );
-  const [message, setMessage] = useState('');
 
   const batchesQuery = useQuery({
     queryKey: ['factory', 'inventory'],
@@ -141,6 +139,15 @@ export default function FactoryManufacturingScreen() {
   const selectedBatches = batches.filter((b) => Boolean(selected[b.batch_id]));
   const units = [...new Set(selectedBatches.map((b) => b.unit))];
   const inputMismatch = units.length > 1;
+
+  useEffect(() => {
+    if (inputMismatch) {
+      notify(
+        'Selected batches have different units. Select inputs with matching units to continue.',
+        'error',
+      );
+    }
+  }, [inputMismatch, notify]);
 
   const create = useMutation({
     mutationFn: async ({
@@ -183,14 +190,13 @@ export default function FactoryManufacturingScreen() {
       setSelected({});
       setParameters([{ name: '', value: '' }]);
       form.reset(makeDefaults());
-      setMessage('');
       notify(
         variables.draft
           ? 'Manufacturing draft saved. Stock is not reserved.'
           : `Manufacturing run ${record.manufacturing_id} completed.`,
       );
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   const lifecycle = useMutation({
@@ -206,7 +212,7 @@ export default function FactoryManufacturingScreen() {
           : 'Manufacturing draft cancelled.',
       );
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   const retryAll = () => {
@@ -282,8 +288,6 @@ export default function FactoryManufacturingScreen() {
                 subtitle="Drafts do not reserve stock; completing a run consumes the selected input quantities."
                 title="Create manufacturing record">
               <View style={styles.formStack}>
-                {message ? <ErrorState message={message} /> : null}
-
                 <Controller
                   control={form.control}
                   name="product_name"
@@ -529,10 +533,6 @@ export default function FactoryManufacturingScreen() {
                     the same unit.
                   </Text>
                 </View>
-
-                {inputMismatch ? (
-                  <ErrorState message="Selected batches have different units. Select inputs with matching units to continue." />
-                ) : null}
 
                 {batches.length === 0 ? (
                   <EmptyState

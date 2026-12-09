@@ -6,10 +6,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { authApi, getApiErrorMessage } from '@/api';
 import { AuthShell } from '@/components/AuthShell';
 import { DetailHeader } from '@/components/DetailHeader';
-import { Button, ErrorState, FormField, InlineSuccess } from '@/components/ui';
+import { useToast } from '@/components/ToastProvider';
+import { Button, FormField } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 
 export default function VerifyOtpScreen() {
+  const { notify } = useToast();
   const params = useLocalSearchParams<{
     email?: string;
     unverified?: string;
@@ -17,18 +19,24 @@ export default function VerifyOtpScreen() {
   }>();
   const [email, setEmail] = useState(params.email ?? '');
   const [otp, setOtp] = useState('');
-  const [message, setMessage] = useState(() => {
-    if (params.timedOut === '1') {
-      return 'Registration took longer than expected, but your account may have been created. Enter the 6-digit code from your email or request a new one.';
-    }
-    if (params.unverified === '1') {
-      return 'Your email address is not verified yet. Enter the 6-digit code sent to your inbox or tap Resend code.';
-    }
-    return '';
-  });
-  const [isError, setIsError] = useState(false);
   const [working, setWorking] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (params.timedOut === '1') {
+      notify(
+        'Registration took longer than expected, but your account may have been created. Enter the 6-digit code from your email or request a new one.',
+        'info',
+        'Verify your email',
+      );
+    } else if (params.unverified === '1') {
+      notify(
+        'Your email address is not verified yet. Enter the 6-digit code sent to your inbox or tap Resend code.',
+        'info',
+        'Verify your email',
+      );
+    }
+  }, [notify, params.timedOut, params.unverified]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -39,17 +47,14 @@ export default function VerifyOtpScreen() {
   const submit = async () => {
     if (!email.trim() || otp.length !== 6) return;
     setWorking(true);
-    setMessage('');
     try {
       const response = await authApi.verifyOtp(email.trim(), otp);
-      setIsError(false);
-      setMessage(response.detail);
+      notify(response.detail, 'success', 'Email verified');
       setTimeout(() => {
         router.replace('/(auth)/login');
       }, 900);
     } catch (error) {
-      setIsError(true);
-      setMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error', 'Verification failed');
     } finally {
       setWorking(false);
     }
@@ -57,20 +62,16 @@ export default function VerifyOtpScreen() {
 
   const resend = async () => {
     if (!email.trim()) {
-      setIsError(true);
-      setMessage('Enter your email address first.');
+      notify('Enter your email address first.', 'error');
       return;
     }
     setWorking(true);
-    setMessage('');
     try {
       const response = await authApi.resendOtp(email.trim());
-      setIsError(false);
-      setMessage(response.detail);
+      notify(response.detail, 'success', 'Code sent');
       setCooldown(60);
     } catch (error) {
-      setIsError(true);
-      setMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setWorking(false);
     }
@@ -136,14 +137,6 @@ export default function VerifyOtpScreen() {
         required
         value={otp}
       />
-
-      {message ? (
-        isError ? (
-          <ErrorState message={message} />
-        ) : (
-          <InlineSuccess>{message}</InlineSuccess>
-        )
-      ) : null}
     </AuthShell>
   );
 }

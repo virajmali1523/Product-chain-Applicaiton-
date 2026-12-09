@@ -30,7 +30,7 @@ import {
 } from 'react-native-safe-area-context';
 
 import { PdfViewerStage } from '@/components/PdfViewerStage';
-import { useToast } from '@/components/ToastProvider';
+import { ToastViewport, useToast } from '@/components/ToastProvider';
 import { Button, ErrorState } from '@/components/ui';
 import {
   IMAGE_MAX_SCALE,
@@ -478,6 +478,8 @@ function PreviewModalBody({
           {downloading ? 'Downloading…' : 'Download'}
         </Button>
       </View>
+
+      <ToastViewport bottomOffset={Math.max(insets.bottom, 12) + 80} />
     </View>
   );
 }

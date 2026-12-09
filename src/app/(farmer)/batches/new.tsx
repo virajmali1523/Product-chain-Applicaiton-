@@ -22,7 +22,6 @@ import { useToast } from '@/components/ToastProvider';
 import {
   Button,
   Card,
-  ErrorState,
   FormField,
   PageHeader,
   ScreenLayout,
@@ -73,7 +72,6 @@ export default function RegisterBatchScreen() {
   const queryClient = useQueryClient();
   const [photos, setPhotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [locating, setLocating] = useState(false);
-  const [message, setMessage] = useState('');
 
   const form = useForm<BatchFormValues>({
     resolver: zodResolver(batchSchema),
@@ -117,12 +115,8 @@ export default function RegisterBatchScreen() {
             label,
           );
         }
-      } catch (error) {
+      } catch {
         await queryClient.invalidateQueries({ queryKey: ['farmer'] });
-        const errMsg = getApiErrorMessage(error);
-        setMessage(
-          `Batch ${batch.batch_id} was registered, but evidence upload failed: ${errMsg}`,
-        );
         notify(
           'Batch saved, but at least one evidence file failed to upload. Open the batch to retry.',
           'error',
@@ -137,7 +131,7 @@ export default function RegisterBatchScreen() {
         params: { batchId: batch.batch_id },
       });
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   useEffect(() => {
@@ -171,7 +165,6 @@ export default function RegisterBatchScreen() {
 
   const fillGpsCoordinates = async () => {
     setLocating(true);
-    setMessage('');
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
@@ -255,9 +248,8 @@ export default function RegisterBatchScreen() {
   };
 
   const submit = (values: BatchFormValues) => {
-    setMessage('');
     if (photos.length > 8) {
-      setMessage('A batch can have at most 8 evidence files.');
+      notify('A batch can have at most 8 evidence files.', 'error');
       return;
     }
     const numberOrNull = (val: string) => (val.trim() ? val.trim() : null);
@@ -293,8 +285,6 @@ export default function RegisterBatchScreen() {
         eyebrow="Harvest records"
         title="Register a new batch"
       />
-
-      {message ? <ErrorState message={message} /> : null}
 
       <Card
         subtitle="Evidence photos upload automatically after the batch is created."
@@ -696,10 +686,6 @@ export default function RegisterBatchScreen() {
               </View>
             ) : null}
           </View>
-
-          {mutation.isError ? (
-            <ErrorState message={getApiErrorMessage(mutation.error)} />
-          ) : null}
         </View>
       </Card>
     </ScreenLayout>

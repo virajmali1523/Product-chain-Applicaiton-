@@ -12,16 +12,14 @@ import type { Role } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
 import { DetailHeader } from '@/components/DetailHeader';
 import { AppKeyboardAwareScrollView } from '@/components/KeyboardShell';
-import { useToast } from '@/components/ToastProvider';
+import { ToastViewport, useToast } from '@/components/ToastProvider';
 import {
   Button,
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorState,
   FormField,
   InlineNotice,
-  InlineSuccess,
   ModalSafeView,
   PageHeader,
   ProfileSkeleton,
@@ -85,7 +83,6 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
   const role: Role = user?.role ?? 'ADMIN';
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [editNotice, setEditNotice] = useState('');
 
   const fields = useMemo(
     () => (role === 'ADMIN' ? [] : (ROLE_PROFILE_FIELDS[role] ?? [])),
@@ -174,13 +171,12 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
       if (query.data?.verification_status === 'VERIFIED') {
         const msg =
           'Profile edits submitted for admin approval. Your verified account remains active.';
-        setEditNotice(msg);
         notify(msg);
       } else {
-        setEditNotice('');
         notify('Profile information saved.');
       }
     },
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   if (!user) {
@@ -285,13 +281,6 @@ export function ProfileView({ showBack = false }: { showBack?: boolean }) {
               </InlineNotice>
             ) : null}
 
-            {editNotice && !isProfileEditPending ? (
-              <InlineSuccess>{editNotice}</InlineSuccess>
-            ) : null}
-            {mutation.error ? (
-              <ErrorState message={getApiErrorMessage(mutation.error)} />
-            ) : null}
-
             <Card
               subtitle={
                 profileStatus === 'VERIFIED'
@@ -391,8 +380,6 @@ function ChangePasswordModal({
   const [codeSent, setCodeSent] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
 
   const directForm = useForm<ChangePasswordValues>({
     resolver: zodResolver(changePasswordSchema),
@@ -410,7 +397,6 @@ function ChangePasswordModal({
 
   const submitDirectPassword = async (values: ChangePasswordValues) => {
     setSubmitting(true);
-    setErrorMessage('');
     try {
       const response = await authApi.changePassword({
         current_password: values.current_password,
@@ -419,7 +405,7 @@ function ChangePasswordModal({
       notify(response.detail || 'Password updated successfully.');
       onClose();
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -427,14 +413,12 @@ function ChangePasswordModal({
 
   const requestCode = async () => {
     setSendingCode(true);
-    setErrorMessage('');
-    setSuccessMessage('');
     try {
       const response = await authApi.forgotPassword(email);
       setCodeSent(true);
-      setSuccessMessage(response.detail);
+      notify(response.detail, 'success', 'Code sent');
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setSendingCode(false);
     }
@@ -442,7 +426,6 @@ function ChangePasswordModal({
 
   const submitNewPassword = async (values: ResetPasswordValues) => {
     setSubmitting(true);
-    setErrorMessage('');
     try {
       const response = await authApi.resetPassword({
         email,
@@ -452,7 +435,7 @@ function ChangePasswordModal({
       notify(response.detail || 'Password updated successfully.');
       onClose();
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -484,9 +467,6 @@ function ChangePasswordModal({
           bottomOffset={24}
           contentContainerStyle={styles.modalBody}
           style={styles.modalRoot}>
-          {errorMessage ? <ErrorState message={errorMessage} /> : null}
-          {successMessage ? <InlineSuccess>{successMessage}</InlineSuccess> : null}
-
           {!useOtpFallback ? (
             <Card
               subtitle="Enter your current password and choose a new password (at least 8 characters)."
@@ -564,11 +544,7 @@ function ChangePasswordModal({
 
                 <Button
                   fullWidth
-                  onPress={() => {
-                    setErrorMessage('');
-                    setSuccessMessage('');
-                    setUseOtpFallback(true);
-                  }}
+                  onPress={() => setUseOtpFallback(true)}
                   variant="secondary">
                   Forgot current password? Reset via email code
                 </Button>
@@ -588,11 +564,7 @@ function ChangePasswordModal({
                 </Button>
                 <Button
                   fullWidth
-                  onPress={() => {
-                    setErrorMessage('');
-                    setSuccessMessage('');
-                    setUseOtpFallback(false);
-                  }}
+                  onPress={() => setUseOtpFallback(false)}
                   variant="secondary">
                   Back to current password
                 </Button>
@@ -672,6 +644,7 @@ function ChangePasswordModal({
             </Card>
           )}
         </AppKeyboardAwareScrollView>
+        <ToastViewport />
       </ModalSafeView>
     </Modal>
   );

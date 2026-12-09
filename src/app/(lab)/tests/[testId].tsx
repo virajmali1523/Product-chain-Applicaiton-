@@ -22,7 +22,6 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorState,
   FormField,
   InlineCardSkeleton,
   InlineSuccess,
@@ -172,14 +171,13 @@ function LabTestDetailContent({
   const [certificateFile, setCertificateFile] = useState<
     NativeUploadFile | File | undefined
   >();
-  const [message, setMessage] = useState('');
   const {
     isViewing,
     isDownloading,
     viewFile,
     downloadFile,
     previewModal,
-  } = useFileActions((errMsg) => setMessage(errMsg));
+  } = useFileActions();
   const [pendingDecision, setPendingDecision] = useState<
     'approve' | 'reject' | null
   >(null);
@@ -226,9 +224,8 @@ function LabTestDetailContent({
       await queryClient.invalidateQueries({ queryKey: ['lab'] });
       onRefresh();
       notify('Test results saved.');
-      setMessage('');
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   const decision = useMutation({
@@ -249,7 +246,7 @@ function LabTestDetailContent({
       );
       router.replace('/(lab)/(tabs)/requests');
     },
-    onError: (error) => setMessage(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   const pickCertificate = async () => {
@@ -299,10 +296,7 @@ function LabTestDetailContent({
                 fullWidth
                 iconRight={<ArrowRight color={Palette.white} size={15} />}
                 loading={saveResult.isPending}
-                onPress={() => {
-                  setMessage('');
-                  saveResult.mutate();
-                }}>
+                onPress={() => saveResult.mutate()}>
                 {saveResult.isPending ? 'Saving results…' : 'Save test results'}
               </Button>
               <View style={styles.decisionRow}>
@@ -311,13 +305,12 @@ function LabTestDetailContent({
                   iconLeft={<X color={Palette.red} size={15} />}
                   onPress={() => {
                     if (!remarks.trim()) {
-                      setMessage(
+                      notify(
                         'Enter rejection remarks in Lab remarks before rejecting this batch.',
+                        'error',
                       );
-                      notify('Rejection remarks are required.', 'error');
                       return;
                     }
-                    setMessage('');
                     setPendingDecision('reject');
                   }}
                   style={styles.rejectBtn}
@@ -438,14 +431,8 @@ function LabTestDetailContent({
               <FileActionPair
                 downloadLabel="Download"
                 downloading={isDownloading(certTarget.key)}
-                onDownload={() => {
-                  setMessage('');
-                  void downloadFile(certTarget);
-                }}
-                onView={() => {
-                  setMessage('');
-                  void viewFile(certTarget);
-                }}
+                onDownload={() => void downloadFile(certTarget)}
+                onView={() => void viewFile(certTarget)}
                 viewLabel="View"
                 viewing={isViewing(certTarget.key)}
               />
@@ -606,11 +593,6 @@ function LabTestDetailContent({
                 This test is approved. Quality parameters appear in public
                 verification; the certificate document remains private.
               </InlineSuccess>
-            ) : null}
-
-            {message ? <ErrorState message={message} /> : null}
-            {decision.error ? (
-              <ErrorState message={getApiErrorMessage(decision.error)} />
             ) : null}
           </View>
         </Card>

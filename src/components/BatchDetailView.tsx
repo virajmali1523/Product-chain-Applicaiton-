@@ -35,14 +35,13 @@ import {
   useFileActions,
 } from '@/components/FileAttachmentRow';
 import { AppKeyboardAwareScrollView } from '@/components/KeyboardShell';
-import { useToast } from '@/components/ToastProvider';
+import { ToastViewport, useToast } from '@/components/ToastProvider';
 import { TraceabilityGraph } from '@/components/TraceabilityGraph';
 import {
   BatchDetailSkeleton,
   Button,
   Card,
   EmptyState,
-  ErrorState,
   FormField,
   InlineCardSkeleton,
   InlineEvidenceSkeleton,
@@ -634,7 +633,6 @@ function EditBatchModal({
 }) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
-  const [errorMsg, setErrorMsg] = useState('');
 
   const form = useForm<EditBatchValues>({
     resolver: zodResolver(editBatchSchema),
@@ -670,7 +668,7 @@ function EditBatchModal({
       notify('Batch details updated.');
       onSaved();
     },
-    onError: (error) => setErrorMsg(getApiErrorMessage(error)),
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   return (
@@ -696,8 +694,6 @@ function EditBatchModal({
           bottomOffset={24}
           contentContainerStyle={styles.modalBody}
           style={styles.modalRoot}>
-          {errorMsg ? <ErrorState message={errorMsg} /> : null}
-
           <Controller
             control={form.control}
             name="herb_name"
@@ -921,6 +917,7 @@ function EditBatchModal({
             {mutation.isPending ? 'Saving…' : 'Save changes'}
           </Button>
         </View>
+        <ToastViewport bottomOffset={88} />
       </ModalSafeView>
     </Modal>
   );
@@ -948,7 +945,6 @@ function BatchActionModal({
   const [testType, setTestType] = useState('');
   const [location, setLocation] = useState('');
   const [remarks, setRemarks] = useState('');
-  const [message, setMessage] = useState('');
   const [working, setWorking] = useState(false);
 
   const effectiveTargetRole: 'LAB' | 'COLLECTOR' | 'FACTORY' =
@@ -994,7 +990,6 @@ function BatchActionModal({
 
   const submit = async () => {
     setWorking(true);
-    setMessage('');
     try {
       if (!selectedParticipant) {
         throw new Error(`Select an approved ${roleName.toLowerCase()}.`);
@@ -1040,7 +1035,7 @@ function BatchActionModal({
       await queryClient.invalidateQueries({ queryKey: ['batch'] });
       onClose();
     } catch (error) {
-      setMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error');
     } finally {
       setWorking(false);
     }
@@ -1082,7 +1077,6 @@ function BatchActionModal({
                     nextRole === 'FACTORY' ? 'FACTORY' : 'COLLECTOR';
                   setTransferTargetRole(chosen);
                   setSelectedParticipant('');
-                  setMessage('');
                 }}
                 options={[
                   {
@@ -1172,8 +1166,6 @@ function BatchActionModal({
                   />
                 </>
               )}
-
-              {message ? <ErrorState message={message} /> : null}
             </View>
           )}
         </AppKeyboardAwareScrollView>
@@ -1204,6 +1196,7 @@ function BatchActionModal({
                 : 'Initiate transfer'}
           </Button>
         </View>
+        <ToastViewport bottomOffset={88} />
       </ModalSafeView>
     </Modal>
   );

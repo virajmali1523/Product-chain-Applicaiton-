@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { setBottomMenuHeight } from '@/components/ToastProvider';
 import { Palette } from '@/constants/theme';
 
 /**
@@ -13,14 +14,21 @@ export function PortalTabBar(props: BottomTabBarProps) {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   useEffect(() => {
+    return () => {
+      setBottomMenuHeight(0);
+    };
+  }, []);
+
+  useEffect(() => {
     if (Platform.OS === 'web') return;
     const showEvent =
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent =
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, () =>
-      setKeyboardVisible(true),
-    );
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setKeyboardVisible(true);
+      setBottomMenuHeight(0);
+    });
     const hideSub = Keyboard.addListener(hideEvent, () =>
       setKeyboardVisible(false),
     );
@@ -35,7 +43,12 @@ export function PortalTabBar(props: BottomTabBarProps) {
   }
 
   return (
-    <SafeAreaView edges={['bottom']} style={styles.shell}>
+    <SafeAreaView
+      edges={['bottom']}
+      onLayout={(event) => {
+        setBottomMenuHeight(event.nativeEvent.layout.height);
+      }}
+      style={styles.shell}>
       <BottomTabBar
         {...props}
         insets={{

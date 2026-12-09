@@ -15,7 +15,8 @@ import { z } from 'zod';
 import { authApi, getApiErrorMessage } from '@/api';
 import { AuthShell } from '@/components/AuthShell';
 import { DetailHeader } from '@/components/DetailHeader';
-import { Button, ErrorState, FieldError, FormField } from '@/components/ui';
+import { useToast } from '@/components/ToastProvider';
+import { Button, FieldError, FormField } from '@/components/ui';
 import { Palette, Radii } from '@/constants/theme';
 import { TEN_DIGIT_PHONE_REGEX, sanitizePhoneInput } from '@/utils/format';
 
@@ -53,13 +54,13 @@ const VALID_ROLES = new Set<RegistrationValues['role']>([
 ]);
 
 export default function RegisterScreen() {
+  const { notify } = useToast();
   const { role: paramRole } = useLocalSearchParams<{ role?: string }>();
   const initialRole: RegistrationValues['role'] =
     paramRole && VALID_ROLES.has(paramRole as RegistrationValues['role'])
       ? (paramRole as RegistrationValues['role'])
       : 'FARMER';
 
-  const [errorMessage, setErrorMessage] = useState('');
   const [working, setWorking] = useState(false);
 
   const form = useForm<RegistrationValues>({
@@ -81,7 +82,6 @@ export default function RegisterScreen() {
     ...values
   }: RegistrationValues) => {
     setWorking(true);
-    setErrorMessage('');
     try {
       await authApi.register({
         ...values,
@@ -104,7 +104,7 @@ export default function RegisterScreen() {
         });
         return;
       }
-      setErrorMessage(errMsg);
+      notify(errMsg, 'error', 'Registration failed');
     } finally {
       setWorking(false);
     }
@@ -135,7 +135,6 @@ export default function RegisterScreen() {
         </Button>
       }
       title="Join the traceability network">
-      {errorMessage ? <ErrorState message={errorMessage} /> : null}
 
       <Controller
         control={form.control}

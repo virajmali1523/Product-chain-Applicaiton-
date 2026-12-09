@@ -551,6 +551,14 @@ async function downloadViaFetchIntoFile(
   return destinationFile;
 }
 
+function normalizeDirUri(uri: string): string {
+  return uri.replace(/\/+$/, '');
+}
+
+function isExpoGoScopedInternalUri(uri?: string | null): boolean {
+  return Boolean(uri && uri.includes('ExponentExperienceData'));
+}
+
 async function downloadFileAsyncIntoDir(
   url: string,
   dir: ExpoDirectoryInstance,
@@ -571,6 +579,7 @@ async function downloadFileAsyncIntoDir(
           totalBytes: toSafeNumber(data.totalBytes),
         })
     : undefined;
+  const attemptErrors: string[] = [];
 
   // Prefer DownloadTask when available: natively creates intermediate parent directories before moveItem.
   if (File.createDownloadTask) {
@@ -587,7 +596,7 @@ async function downloadFileAsyncIntoDir(
       if (/400|401|403|404/.test(msg)) {
         throw taskErr;
       }
-      // Fall through to File.downloadFileAsync / fetch if native moveItem failed.
+      attemptErrors.push(`createDownloadTask: ${msg}`);
     }
   }
 
@@ -603,7 +612,22 @@ async function downloadFileAsyncIntoDir(
     if (/400|401|403|404/.test(msg)) {
       throw downloadErr;
     }
-    return downloadViaFetchIntoFile(url, destinationFile, headers, onProgress);
+    attemptErrors.push(`downloadFileAsync: ${msg}`);
+    try {
+      return await downloadViaFetchIntoFile(
+        url,
+        destinationFile,
+        headers,
+        onProgress,
+      );
+    } catch (fetchErr) {
+      const fetchMsg =
+        fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+      attemptErrors.push(`fetchWrite: ${fetchMsg}`);
+      throw fetchErr instanceof Error
+        ? fetchErr
+        : new Error(attemptErrors.join(' | '));
+    }
   }
 }
 
@@ -657,13 +681,22 @@ async function downloadNativeToCache({
   const uniqueTempName = `dl-${Date.now()}-${preMeta.filename}`;
 
   const candidateDirs: ExpoDirectoryInstance[] = [];
-  if (Paths.cache.exists) candidateDirs.push(Paths.cache);
-  if (Paths.document.exists) candidateDirs.push(Paths.document);
-  if (!Paths.cache.exists) candidateDirs.push(Paths.cache);
-  if (!Paths.document.exists) candidateDirs.push(Paths.document);
+  const seenDirUris = new Set<string>();
+  const pushCandidateDir = (dir: ExpoDirectoryInstance | null | undefined) => {
+    if (!dir?.uri) return;
+    const key = normalizeDirUri(dir.uri);
+    if (!key || seenDirUris.has(key)) return;
+    seenDirUris.add(key);
+    candidateDirs.push(dir);
+  };
+
+  if (Paths.cache.exists) pushCandidateDir(Paths.cache);
+  if (Paths.document.exists) pushCandidateDir(Paths.document);
+  pushCandidateDir(Paths.cache);
+  pushCandidateDir(Paths.document);
   if (preferredDirUri?.startsWith('file://')) {
     try {
-      candidateDirs.push(new Directory(preferredDirUri));
+      pushCandidateDir(new Directory(preferredDirUri));
     } catch {
       // Ignore invalid directory URI.
     }
@@ -680,6 +713,7 @@ async function downloadNativeToCache({
 
   let downloaded: ExpoFileInstance | null = null;
   let lastError: unknown;
+  const candidateErrors: { uri: string; error: string }[] = [];
 
   for (const dir of candidateDirs) {
     try {
@@ -694,6 +728,7 @@ async function downloadNativeToCache({
     } catch (err) {
       lastError = err;
       const errMsg = err instanceof Error ? err.message : String(err);
+      candidateErrors.push({ uri: dir.uri, error: errMsg });
 
       if (needsAuth && /401/.test(errMsg)) {
         const freshAccess = await refreshAccessTokenForDownload();
@@ -714,6 +749,10 @@ async function downloadNativeToCache({
           break;
         } catch (retryErr) {
           lastError = retryErr;
+          candidateErrors.push({
+            uri: dir.uri,
+            error: retryErr instanceof Error ? retryErr.message : String(retryErr),
+          });
         }
       } else if (needsAuth && /400|403/.test(errMsg)) {
         try {
@@ -727,6 +766,10 @@ async function downloadNativeToCache({
           break;
         } catch (retryErr) {
           lastError = retryErr;
+          candidateErrors.push({
+            uri: dir.uri,
+            error: retryErr instanceof Error ? retryErr.message : String(retryErr),
+          });
         }
       } else if (!needsAuth && /401/.test(errMsg)) {
         const tokens = await readTokens();
@@ -744,6 +787,10 @@ async function downloadNativeToCache({
             break;
           } catch (retryErr) {
             lastError = retryErr;
+            candidateErrors.push({
+              uri: dir.uri,
+              error: retryErr instanceof Error ? retryErr.message : String(retryErr),
+            });
           }
         }
       } else if (/404/.test(errMsg)) {
@@ -755,15 +802,31 @@ async function downloadNativeToCache({
   }
 
   if (!downloaded) {
-    try {
-      const legacy =
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        require('expo-file-system/legacy') as ExpoLegacyFileSystemModule;
-      const baseUri = legacy.cacheDirectory || legacy.documentDirectory;
-      if (baseUri) {
-        await legacy.makeDirectoryAsync?.(baseUri, { intermediates: true });
+    const legacy =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('expo-file-system/legacy') as ExpoLegacyFileSystemModule;
+    const legacyBaseUris: string[] = [];
+    for (const rawBase of [
+      legacy.cacheDirectory,
+      legacy.documentDirectory,
+      preferredDirUri?.startsWith('file://') ? preferredDirUri : null,
+    ]) {
+      if (!rawBase) continue;
+      const norm = normalizeDirUri(rawBase);
+      if (!legacyBaseUris.some((existing) => normalizeDirUri(existing) === norm)) {
+        legacyBaseUris.push(rawBase);
+      }
+    }
+
+    for (const baseUri of legacyBaseUris) {
+      try {
+        try {
+          await legacy.makeDirectoryAsync?.(baseUri, { intermediates: true });
+        } catch {
+          // Directory may already exist or fail on parent; let download attempt determine final outcome.
+        }
         const uniqueName = `${Date.now()}-${preMeta.filename}`;
-        const destUri = `${baseUri.replace(/\/+$/, '')}/${uniqueName}`;
+        const destUri = `${normalizeDirUri(baseUri)}/${uniqueName}`;
         const legacyRes = legacy.createDownloadResumable
           ? await legacy
               .createDownloadResumable(
@@ -773,8 +836,8 @@ async function downloadNativeToCache({
                 onProgress
                   ? (p) =>
                       onProgress({
-                        bytesWritten: p.totalBytesWritten,
-                        totalBytes: p.totalBytesExpectedToWrite,
+                        bytesWritten: toSafeNumber(p.totalBytesWritten),
+                        totalBytes: toSafeNumber(p.totalBytesExpectedToWrite),
                       })
                   : undefined,
               )
@@ -800,11 +863,21 @@ async function downloadNativeToCache({
             mimeType: legacyMeta.mimeType,
           };
         }
+        if (legacyRes && legacyRes.status >= 400) {
+          candidateErrors.push({
+            uri: baseUri,
+            error: `legacy HTTP ${legacyRes.status}`,
+          });
+        }
+      } catch (legacyErr) {
+        const legacyMsg =
+          legacyErr instanceof Error ? legacyErr.message : String(legacyErr);
+        candidateErrors.push({ uri: baseUri, error: legacyMsg });
+        lastError = legacyErr;
       }
-    } catch (legacyErr) {
-      lastError = legacyErr;
     }
 
+    console.warn('[MoolTrace Native Cache Attempts Failed]', candidateErrors);
     throw lastError instanceof Error
       ? lastError
       : new Error('Unable to download this file.');
@@ -829,6 +902,16 @@ async function downloadNativeToCache({
   });
 
   if (downloaded.name !== resolved.filename) {
+    try {
+      const existingTarget = new File(
+        downloaded.uri.replace(/[^/]+$/, resolved.filename),
+      );
+      if (existingTarget.exists) {
+        existingTarget.delete?.();
+      }
+    } catch {
+      // Ignore cleanup error before renaming.
+    }
     try {
       downloaded.rename(resolved.filename);
     } catch {
@@ -937,6 +1020,12 @@ export async function viewRemoteFile({
   }
 
   // Native iOS / Android:
+  const savedDirUri = await readDownloadDirectoryUri();
+  const savedNativeDir =
+    savedDirUri?.startsWith('file://') && !isExpoGoScopedInternalUri(savedDirUri)
+      ? savedDirUri
+      : undefined;
+
   let cached: { file: ExpoFileInstance; filename: string; mimeType: string } | null =
     null;
   let cacheError: unknown;
@@ -945,6 +1034,7 @@ export async function viewRemoteFile({
       urlOrPath,
       fallbackFilename: filename,
       fallbackMimeType: mimeType,
+      preferredDirUri: savedNativeDir,
     });
   } catch (err) {
     cacheError = err;
@@ -994,9 +1084,43 @@ export async function viewRemoteFile({
       await WebBrowser.openBrowserAsync(publicExternalUrl);
       return { openedExternally: true };
     }
-    throw cacheError instanceof Error
-      ? cacheError
-      : new Error('Unable to open this file.');
+
+    // On iOS Expo Go, if internal @anonymous cache/document storage failed (or a previous saved bookmark expired),
+    // prompt for a writable device folder once so protected PDFs/docs can be cached and opened via QuickLook/Share.
+    if (Platform.OS === 'ios') {
+      const { Directory } =
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        require('expo-file-system') as ExpoFileSystemModule;
+      if (Directory.pickDirectoryAsync) {
+        await clearDownloadDirectoryUri();
+        try {
+          const picked = await Directory.pickDirectoryAsync();
+          if (!picked?.uri) {
+            return { openedExternally: false };
+          }
+          await writeDownloadDirectoryUri(picked.uri);
+          cached = await downloadNativeToCache({
+            urlOrPath,
+            fallbackFilename: filename,
+            fallbackMimeType: mimeType,
+            preferredDirUri: picked.uri,
+          });
+        } catch (pickErr) {
+          const pickMsg =
+            pickErr instanceof Error ? pickErr.message : String(pickErr);
+          if (/cancel/i.test(pickMsg)) {
+            return { openedExternally: false };
+          }
+          cacheError = pickErr;
+        }
+      }
+    }
+
+    if (!cached) {
+      throw cacheError instanceof Error
+        ? cacheError
+        : new Error('Unable to open this file.');
+    }
   }
 
   const resolvedKind = classifyPreviewKind(cached.mimeType, cached.filename);
@@ -1095,35 +1219,59 @@ async function requestAndroidSafFolderUri(): Promise<string | null> {
   return perm.directoryUri;
 }
 
+async function requestIosFolderUri(): Promise<string | null> {
+  const { Directory, Paths } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('expo-file-system') as ExpoFileSystemModule;
+  if (Directory.pickDirectoryAsync) {
+    try {
+      const picked = await Directory.pickDirectoryAsync();
+      if (picked?.uri) {
+        await writeDownloadDirectoryUri(picked.uri);
+        return picked.uri;
+      }
+      return null;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/cancel/i.test(msg)) {
+        return null;
+      }
+    }
+  }
+  await ensureDirectoryExists(Paths.document);
+  if (Paths.document.exists) {
+    return Paths.document.uri;
+  }
+  return null;
+}
+
 async function ensureDownloadDirectoryPermission(): Promise<string | null> {
   const savedUri = await readDownloadDirectoryUri();
-  if (savedUri) return savedUri;
+  if (savedUri) {
+    if (Platform.OS === 'ios' && isExpoGoScopedInternalUri(savedUri)) {
+      try {
+        const { Directory } =
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          require('expo-file-system') as ExpoFileSystemModule;
+        const savedDir = new Directory(savedUri);
+        if (savedDir.exists) {
+          return savedUri;
+        }
+      } catch {
+        // Ignore stale Expo Go internal URI and re-prompt below.
+      }
+      await clearDownloadDirectoryUri();
+    } else {
+      return savedUri;
+    }
+  }
 
   if (Platform.OS === 'android') {
     return requestAndroidSafFolderUri();
   }
 
   if (Platform.OS === 'ios') {
-    const { Directory, Paths } =
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require('expo-file-system') as ExpoFileSystemModule;
-    if (Directory.pickDirectoryAsync) {
-      try {
-        const picked = await Directory.pickDirectoryAsync();
-        if (picked?.uri) {
-          await writeDownloadDirectoryUri(picked.uri);
-          return picked.uri;
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (/cancel/i.test(msg)) {
-          return null;
-        }
-      }
-    }
-    const fallbackDocUri = Paths.document.uri;
-    await writeDownloadDirectoryUri(fallbackDocUri);
-    return fallbackDocUri;
+    return requestIosFolderUri();
   }
 
   return null;
@@ -1248,13 +1396,39 @@ export async function downloadRemoteFile({
   };
 
   try {
-    const cached = await downloadNativeToCache({
-      urlOrPath,
-      fallbackFilename: filename,
-      fallbackMimeType: mimeType,
-      preferredDirUri: targetDirUri,
-      onProgress: handleProgress,
-    });
+    let cached: { file: ExpoFileInstance; filename: string; mimeType: string };
+    try {
+      cached = await downloadNativeToCache({
+        urlOrPath,
+        fallbackFilename: filename,
+        fallbackMimeType: mimeType,
+        preferredDirUri: targetDirUri,
+        onProgress: handleProgress,
+      });
+    } catch (firstErr) {
+      if (Platform.OS === 'ios') {
+        const msg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+        if (/401|403|404|session expired/i.test(msg)) {
+          throw firstErr;
+        }
+        await clearDownloadDirectoryUri();
+        const refreshedUri = await requestIosFolderUri();
+        if (!refreshedUri) {
+          await dismissDownloadProgressNotification(downloadId);
+          return { status: 'cancelled', filename: initialMeta.filename };
+        }
+        targetDirUri = refreshedUri;
+        cached = await downloadNativeToCache({
+          urlOrPath,
+          fallbackFilename: filename,
+          fallbackMimeType: mimeType,
+          preferredDirUri: targetDirUri,
+          onProgress: handleProgress,
+        });
+      } else {
+        throw firstErr;
+      }
+    }
 
     const { Directory, File, Paths } =
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -1306,18 +1480,43 @@ export async function downloadRemoteFile({
         });
       }
     } else if (Platform.OS === 'ios') {
-      try {
-        const chosenDir = new Directory(targetDirUri);
+      const copyToChosenDir = async (dirUri: string) => {
+        const chosenDir = new Directory(dirUri);
         const destFile = new File(chosenDir, cached.filename);
         if (cached.file.uri === destFile.uri) {
-          storedUri = destFile.uri;
-        } else {
-          await cached.file.copy(destFile, { overwrite: true });
-          storedUri = destFile.uri;
+          return destFile.uri;
         }
+        await cached.file.copy(destFile, { overwrite: true });
+        if (
+          normalizeDirUri(cached.file.uri).startsWith(
+            `${normalizeDirUri(dirUri)}/`,
+          )
+        ) {
+          try {
+            cached.file.delete?.();
+          } catch {
+            // Ignore temp cleanup failure.
+          }
+        }
+        return destFile.uri;
+      };
+
+      try {
+        storedUri = await copyToChosenDir(targetDirUri);
       } catch {
-        // After a cold restart iOS may expire external folder access; fall back to MoolTrace's Documents folder.
-        storedUri = fallbackDocUri;
+        // After a cold restart iOS may expire external folder access; re-prompt once or fall back to Documents.
+        await clearDownloadDirectoryUri();
+        const refreshedUri = await requestIosFolderUri();
+        if (refreshedUri) {
+          try {
+            targetDirUri = refreshedUri;
+            storedUri = await copyToChosenDir(targetDirUri);
+          } catch {
+            storedUri = fallbackDocUri;
+          }
+        } else {
+          storedUri = fallbackDocUri;
+        }
       }
     }
 

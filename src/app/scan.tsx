@@ -16,10 +16,10 @@ import { useCallback, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { DetailHeader } from '@/components/DetailHeader';
+import { useToast } from '@/components/ToastProvider';
 import {
   Button,
   Card,
-  ErrorState,
   FormField,
   PageHeader,
   ScreenLayout,
@@ -28,13 +28,13 @@ import { Palette, Radii } from '@/constants/theme';
 import { extractVerificationReference } from '@/utils/format';
 
 export default function QrScannerScreen() {
+  const { notify } = useToast();
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [scanned, setScanned] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
   const [manualCode, setManualCode] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
 
   const isWeb = Platform.OS === 'web';
   const webCameraSupported =
@@ -55,11 +55,11 @@ export default function QrScannerScreen() {
   );
 
   const startScanner = async () => {
-    setErrorMessage('');
     setScanned(false);
     if (isWeb && !webCameraSupported) {
-      setErrorMessage(
+      notify(
         'Camera scanning requires HTTPS in a supported browser. Enter your product code above instead.',
+        'error',
       );
       return;
     }
@@ -67,16 +67,15 @@ export default function QrScannerScreen() {
       if (!permission?.granted) {
         const response = await requestPermission();
         if (!response.granted) {
-          setErrorMessage(
-            'Camera permission is required to scan product QR labels.',
-          );
+          notify('Camera permission is required to scan product QR labels.', 'error');
           return;
         }
       }
       setCameraActive(true);
     } catch {
-      setErrorMessage(
+      notify(
         'Unable to access camera on this device. Enter your product code manually.',
+        'error',
       );
     }
   };
@@ -85,7 +84,7 @@ export default function QrScannerScreen() {
     if (scanned) return;
     const reference = extractVerificationReference(result.data);
     if (!reference) {
-      setErrorMessage('The QR code did not contain a product code.');
+      notify('The QR code did not contain a product code.', 'error');
       return;
     }
     setScanned(true);
@@ -100,7 +99,6 @@ export default function QrScannerScreen() {
   const handleManualVerify = () => {
     const reference = extractVerificationReference(manualCode);
     if (!reference) return;
-    setErrorMessage('');
     router.push({
       pathname: '/verify/[reference]',
       params: { reference },
@@ -146,8 +144,9 @@ export default function QrScannerScreen() {
               onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
               onMountError={(event) => {
                 setCameraActive(false);
-                setErrorMessage(
+                notify(
                   event.message || 'Unable to start the camera preview.',
+                  'error',
                 );
               }}
               style={StyleSheet.absoluteFill}
@@ -199,12 +198,6 @@ export default function QrScannerScreen() {
             variant="secondary">
             Stop camera
           </Button>
-        </View>
-      ) : null}
-
-      {errorMessage ? (
-        <View style={styles.errorWrap}>
-          <ErrorState message={errorMessage} />
         </View>
       ) : null}
     </Card>

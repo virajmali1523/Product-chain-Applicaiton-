@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, router } from 'expo-router';
 import { ArrowRight, QrCode } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
@@ -10,7 +10,8 @@ import { authApi, getApiErrorMessage } from '@/api';
 import type { Role } from '@/api/types';
 import { roleHome, useAuth } from '@/auth/AuthProvider';
 import { AuthShell } from '@/components/AuthShell';
-import { Button, ErrorState, FormField } from '@/components/ui';
+import { useToast } from '@/components/ToastProvider';
+import { Button, FormField } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 
 const loginSchema = z.object({
@@ -31,8 +32,14 @@ function routeAfterLogin(
 
 export default function LoginScreen() {
   const { login, sessionError } = useAuth();
-  const [errorMessage, setErrorMessage] = useState('');
+  const { notify } = useToast();
   const [working, setWorking] = useState(false);
+
+  useEffect(() => {
+    if (sessionError) {
+      notify(sessionError, 'error', 'Session ended');
+    }
+  }, [notify, sessionError]);
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -41,7 +48,6 @@ export default function LoginScreen() {
 
   const submit = async (values: LoginValues) => {
     setWorking(true);
-    setErrorMessage('');
     try {
       const user = await login(values.email.trim(), values.password);
       if (!user.is_email_verified) {
@@ -71,13 +77,11 @@ export default function LoginScreen() {
       }
       router.replace(routeAfterLogin(status.next_step, user.role) as never);
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error));
+      notify(getApiErrorMessage(error), 'error', 'Sign in failed');
     } finally {
       setWorking(false);
     }
   };
-
-  const displayError = errorMessage || sessionError || '';
 
   return (
     <AuthShell
@@ -109,7 +113,6 @@ export default function LoginScreen() {
         </>
       }
       title="Sign in to your workspace">
-      {displayError ? <ErrorState message={displayError} /> : null}
 
       <Controller
         control={form.control}

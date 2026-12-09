@@ -15,7 +15,6 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorState,
   ListSkeleton,
   PageHeader,
   ScreenLayout,
@@ -53,6 +52,7 @@ export default function FactoryIncomingScreen() {
       await queryClient.invalidateQueries({ queryKey: ['collector'] });
       notify('Batch received. Custody has been updated.');
     },
+    onError: (error) => notify(getApiErrorMessage(error), 'error'),
   });
 
   const events = incoming.data?.results ?? [];
@@ -85,10 +85,6 @@ export default function FactoryIncomingScreen() {
           options={TRANSFER_SORTS}
           value={ordering}
         />
-
-        {mutation.error ? (
-          <ErrorState message={getApiErrorMessage(mutation.error)} />
-        ) : null}
 
         {incoming.isLoading || incoming.isFetching ? (
           <ListSkeleton variant="transfer" wrappedInCard />
